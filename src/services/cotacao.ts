@@ -54,19 +54,25 @@ export async function criarFornecedor(nome: string): Promise<Fornecedor> {
 
 export const SEM_AJUSTE_09 = "Falta rodar o AJUSTE_09 no Supabase para guardar WhatsApp e pedido mínimo.";
 
-/** Nome, WhatsApp e pedido mínimo. */
+/** Nome, WhatsApp, pedido mínimo e prazo do boleto. */
 export async function atualizarFornecedor(
   id: string,
-  campos: { nome: string; whatsapp: string | null; pedido_minimo: number | null },
+  campos: { nome: string; whatsapp: string | null; pedido_minimo: number | null; prazo_boleto?: string | null },
 ) {
   const nome = nomeLimpo(campos.nome);
   if (!nome) throw new Error("Digite o nome do fornecedor.");
   const { error } = await supabase
     .from("fornecedores")
-    .update({ nome, whatsapp: campos.whatsapp, pedido_minimo: campos.pedido_minimo })
+    .update({
+      nome, whatsapp: campos.whatsapp, pedido_minimo: campos.pedido_minimo,
+      // Só manda o prazo quando a tela tem o campo: antes do AJUSTE_12 a coluna não existe.
+      ...(campos.prazo_boleto !== undefined ? { prazo_boleto: campos.prazo_boleto?.trim() || null } : {}),
+    })
     .eq("id", id);
   if (error?.code === "23505") throw new Error(`Já existe um fornecedor chamado ${nome}.`);
-  if (error && ["PGRST204", "42703"].includes(error.code || "")) throw new Error(SEM_AJUSTE_09);
+  if (error && ["PGRST204", "42703"].includes(error.code || "")) {
+    throw new Error(campos.prazo_boleto !== undefined ? SEM_AJUSTE_12 : SEM_AJUSTE_09);
+  }
   tratar(error);
 }
 
@@ -92,7 +98,8 @@ export async function getDadosDasCotacoes(lotes: string[]): Promise<Record<strin
   for (const l of lotes) r[l] = { fornecedorIds: [], precos: [] };
   const [part, precos] = await Promise.all([
     supabase.from("cotacao_fornecedores").select("cotacao_lote, fornecedor_id, created_at").in("cotacao_lote", lotes).order("created_at"),
-    supabase.from("cotacao_precos").select("cotacao_lote, item_id, unidade, fornecedor_id, preco, escolhido").in("cotacao_lote", lotes),
+    // "*": a quantidade e a unidade do fornecedor (AJUSTE_12) vêm quando existem.
+    supabase.from("cotacao_precos").select("*").in("cotacao_lote", lotes),
   ]);
   tratar(part.error);
   tratar(precos.error);
@@ -104,6 +111,9 @@ export async function getDadosDasCotacoes(lotes: string[]): Promise<Record<strin
       fornecedor_id: p.fornecedor_id,
       preco: p.preco == null ? null : Number(p.preco),
       escolhido: !!p.escolhido,
+      quantidade: p.quantidade == null ? null : Number(p.quantidade),
+      unidade_compra: p.unidade_compra ?? null,
+      embalagem: p.embalagem ?? null,
     });
   }
   return r;
@@ -130,6 +140,33 @@ export async function salvarPreco(lote: string, itemId: string, unidade: string,
     [{ cotacao_lote: lote, item_id: itemId, unidade, fornecedor_id: fornecedorId, preco, updated_at: new Date().toISOString() }],
     { onConflict: "cotacao_lote,item_id,unidade,fornecedor_id" },
   );
+  tratar(error);
+}
+
+export const SEM_AJUSTE_12 = "Falta rodar o AJUSTE_12 no Supabase para a quantidade por fornecedor e o prazo do boleto.";
+
+/**
+ * Quantidade e unidade em que este fornecedor cotou a linha (ele mandou o
+ * preço da caixa, não da unidade). null nos dois = volta às da linha.
+ */
+export async function salvarCompraDoFornecedor(
+  lote: string,
+  itemId: string,
+  unidade: string,
+  fornecedorId: string,
+  compra: { quantidade: number; unidade_compra: string; embalagem?: string | null } | null,
+) {
+  const { error } = await supabase.from("cotacao_precos").upsert(
+    [{
+      cotacao_lote: lote, item_id: itemId, unidade, fornecedor_id: fornecedorId,
+      quantidade: compra?.quantidade ?? null,
+      unidade_compra: compra?.unidade_compra?.trim().toUpperCase() || null,
+      embalagem: compra?.embalagem?.trim() || null,
+      updated_at: new Date().toISOString(),
+    }],
+    { onConflict: "cotacao_lote,item_id,unidade,fornecedor_id" },
+  );
+  if (error && ["PGRST204", "42703"].includes(error.code || "")) throw new Error(SEM_AJUSTE_12);
   tratar(error);
 }
 

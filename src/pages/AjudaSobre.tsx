@@ -578,33 +578,48 @@ export default function AjudaSobre() {
                   </p>
                   <p>
                     Para cotar, marque os itens em A comprar e toque em <strong>Nova cotação</strong>.
-                    A cotação abre: escolha os fornecedores e, no nome de cada um, toque em{" "}
+                    A cotação abre com uma coluna por fornecedor. No nome de cada um, toque em{" "}
                     <strong>Pedir preço no WhatsApp</strong> (abre a conversa com a lista escrita).
-                    Conforme os preços chegam, digite cada um (no celular, um fornecedor por vez). O
-                    menor preço fica verde.
+                    Conforme os preços chegam, digite cada um na coluna dele; o Enter desce para o
+                    próximo item. No celular, um fornecedor por vez.
                   </p>
                   <p>
-                    Embaixo aparece o pedido de cada fornecedor, com o total. Para levar um item de
-                    outro fornecedor, toque no <strong>⇄</strong> ao lado dele. Pedido abaixo do
-                    mínimo fica amarelo: <strong>Passar para outros</strong> manda cada item para o
-                    próximo mais barato. O ícone do WhatsApp abre a conversa com o pedido escrito;
-                    depois toque em <strong>Pedido feito</strong> com a previsão de chegada. O preço
-                    fica guardado: na próxima cotação aparece a última compra.
+                    Digite o preço como o fornecedor mandou. Se ele cotou em outra embalagem (o preço
+                    da caixa, e não da unidade), toque na quantidade embaixo do preço (ex.: “20 UN”) e
+                    troque para o que ele cotou (ex.: “2 CX”). Vale só para aquele fornecedor. Ganha
+                    quem tiver o menor <strong>total</strong> do item, com o círculo verde. Para levar
+                    de outro, toque no círculo dele; tocando de novo, volta ao menor total.
                   </p>
                   <p>
-                    Para mudar como o item vai na cotação (produto, marca, unidade, quantidade), toque
-                    no nome dele. Vale para todos os fornecedores e vai na lista e no pedido; o
-                    cadastro não muda.
+                    No pé de cada coluna fica o pedido daquele fornecedor: o total só dos itens que
+                    ele ganhou, quanto falta para o pedido mínimo e o prazo do boleto.{" "}
+                    <strong>Enviar pedido</strong> fica cinza até atingir o mínimo e abre o WhatsApp
+                    com o pedido escrito; depois toque em <strong>Pedido feito</strong> com a previsão
+                    de chegada. Abaixo do mínimo, <strong>Passar os itens para outros</strong> manda
+                    cada item para o próximo de menor total.
                   </p>
                   <p>
-                    Orçamento que chega em foto ou PDF: transforme em texto .csv (produto e preço) e
-                    toque em <strong>Importar orçamento</strong>, ao lado de Preços. Escolha o
-                    fornecedor e cole. O app acha cada produto pelo nome, mesmo abreviado, e mostra
-                    antes de preencher; o que não achou dá para escolher na lista.
+                    Preço com aviso amarelo está muito longe da última compra (mais de 50%): confira
+                    se ele cotou em outra embalagem. O preço do pedido fica guardado e aparece como
+                    “Última” na próxima cotação.
                   </p>
                   <p>
-                    WhatsApp, pedido mínimo e excluir fornecedor: no ícone de loja da Lista de
-                    Reposição, ou no nome do fornecedor dentro da cotação.
+                    Para mudar como o item vai na cotação para todos (produto, marca, unidade,
+                    quantidade), toque no nome dele. O cadastro não muda.
+                  </p>
+                  <p>
+                    Orçamento que chega em foto ou PDF: no nome do fornecedor, toque em{" "}
+                    <strong>Copiar para o Claude</strong> e cole no Claude junto com a foto ou o PDF.
+                    Ele lê a embalagem do fornecedor (caixa com 24, pacote de 2,5 kg) e devolve um
+                    bloco com quanto pedir, o preço e a embalagem. Toque em{" "}
+                    <strong>Importar orçamento</strong>, no topo, escolha o fornecedor e cole: o app
+                    preenche o preço e a embalagem, mostra o preço verdadeiro por unidade
+                    (“≈ R$ 6,88/UN”) e escolhe pelo total. Antes de preencher ele mostra o que achou;
+                    o que não achou dá para escolher na lista.
+                  </p>
+                  <p>
+                    WhatsApp, pedido mínimo, prazo do boleto e excluir fornecedor: no ícone de loja da
+                    Lista de Reposição, ou no nome do fornecedor dentro da cotação.
                   </p>
                   <p>
                     <strong>Urgente</strong> é uma marca, não uma etapa: o item fica em vermelho no

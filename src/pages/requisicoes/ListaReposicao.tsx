@@ -577,8 +577,13 @@ export default function ListaReposicao() {
     if (!dados) return null;
     const unidades = [...new Set(dados.precos.filter((p) => p.item_id === group.item_id).map((p) => p.unidade))];
     for (const unidade of unidades) {
-      const v = vencedorDaLinha(dados.precos, { item_id: group.item_id, unidade }, dados.fornecedorIds);
-      if (v) return `${nomeDoFornecedor(v.fornecedor_id)} · ${formatarReais(v.preco)}${unidades.length > 1 ? `/${unidade}` : ""}`;
+      // Compara o total (cada fornecedor pode ter cotado em outra embalagem, AJUSTE_12).
+      const v = vencedorDaLinha(
+        dados.precos,
+        { item_id: group.item_id, unidade, quantidade: group.total_quantidade || 1, unidadeCompra: unidade },
+        dados.fornecedorIds,
+      );
+      if (v) return `${nomeDoFornecedor(v.fornecedor_id)} · ${formatarReais(v.preco)}${unidades.length > 1 || v.unidade !== unidade ? `/${v.unidade}` : ""}`;
     }
     return null;
   };

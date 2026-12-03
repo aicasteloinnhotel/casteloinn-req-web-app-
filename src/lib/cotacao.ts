@@ -15,6 +15,8 @@ export interface Fornecedor {
   whatsapp?: string | null;
   /** Valor mínimo do pedido (AJUSTE_09). */
   pedido_minimo?: number | null;
+  /** Prazo do boleto, texto livre: "28 dias", "28/35/42" (AJUSTE_12). Só informa. */
+  prazo_boleto?: string | null;
 }
 
 /**
@@ -48,8 +50,18 @@ export interface PrecoCotado {
   item_id: string;
   unidade: string;
   fornecedor_id: string;
+  /** O preço como o fornecedor mandou, na embalagem DELE (abaixo). */
   preco: number | null;
   escolhido?: boolean;
+  /**
+   * Quantidade e unidade em que ESTE fornecedor cotou (AJUSTE_12): um manda o
+   * preço da caixa, outro o da unidade. Vazias = as da linha. O app não
+   * converte embalagem: compara o total (preço × quantidade de cada um).
+   */
+  quantidade?: number | null;
+  unidade_compra?: string | null;
+  /** Como vem a embalagem dele, só para ler: "CX c/ 24 UN", "PCT 2,5 KG". */
+  embalagem?: string | null;
 }
 
 /** Uma linha da reposição como a cotação precisa. */
@@ -148,12 +160,52 @@ export function montarLinhas(linhas: LinhaDeReposicao[], edicoes: EdicaoDeLinha[
  * Sem edição é a própria quantidade; com edição (24 UN viram 2 CX), divide
  * na proporção — a soma dá a quantidade da compra.
  */
-export function partesDaCompra(linha: LinhaCotacao): { id: string; quantidade: number }[] {
+export function partesDaCompra(linha: LinhaCotacao, quantidadeCompra: number = linha.quantidade): { id: string; quantidade: number }[] {
   if (linha.quantidadeReposicao <= 0) return linha.partes.map((p) => ({ id: p.id, quantidade: 0 }));
   return linha.partes.map((p) => ({
     id: p.id,
-    quantidade: Math.round(((p.quantidade / linha.quantidadeReposicao) * linha.quantidade) * 1000) / 1000,
+    quantidade: Math.round(((p.quantidade / linha.quantidadeReposicao) * quantidadeCompra) * 1000) / 1000,
   }));
+}
+
+/** Como a linha vai NESTE fornecedor: a qtd/unidade dele, ou as da linha. */
+export function compraNoFornecedor(
+  linha: Pick<LinhaCotacao, "quantidade" | "unidadeCompra">,
+  preco?: Pick<PrecoCotado, "quantidade" | "unidade_compra"> | null,
+): { quantidade: number; unidade: string; propria: boolean } {
+  const q = Number(preco?.quantidade) || 0;
+  const u = (preco?.unidade_compra || "").trim().toUpperCase();
+  const quantidade = q > 0 ? q : Number(linha.quantidade) || 0;
+  const unidade = u || (linha.unidadeCompra || "").toUpperCase();
+  return {
+    quantidade,
+    unidade,
+    propria: (q > 0 && q !== Number(linha.quantidade)) || (!!u && u !== (linha.unidadeCompra || "").toUpperCase()),
+  };
+}
+
+/**
+ * O preço verdadeiro, na unidade da linha: o total no fornecedor dividido pelo
+ * que a cotação precisa (2 CX por R$ 330,18 para 48 UN = R$ 6,88 por UN).
+ * Só faz sentido quando ele cotou em outra embalagem.
+ */
+export function precoPorUnidadeDaLinha(
+  linha: Pick<LinhaCotacao, "quantidade" | "unidadeCompra">,
+  preco: Pick<PrecoCotado, "preco" | "quantidade" | "unidade_compra"> | null | undefined,
+): number | null {
+  const total = totalNoFornecedor(linha, preco);
+  const q = Number(linha.quantidade) || 0;
+  if (total == null || q <= 0) return null;
+  return Math.round((total / q) * 100) / 100;
+}
+
+/** Total da linha neste fornecedor: preço × a quantidade dele. */
+export function totalNoFornecedor(
+  linha: Pick<LinhaCotacao, "quantidade" | "unidadeCompra">,
+  preco: Pick<PrecoCotado, "preco" | "quantidade" | "unidade_compra"> | null | undefined,
+): number | null {
+  if (!preco || preco.preco == null) return null;
+  return Math.round(preco.preco * compraNoFornecedor(linha, preco).quantidade * 100) / 100;
 }
 
 /** "Detergente neutro 500ml (Ypê)". */
@@ -196,17 +248,42 @@ export const precoNoCampo = (n: number | null | undefined): string =>
 export interface Vencedor {
   fornecedor_id: string;
   preco: number;
-  /** Escolhido à mão (não é o mais barato, ou empatou). */
+  /** Escolhido à mão (não é o de menor total, ou empatou). */
   manual: boolean;
+  /** Total da linha nesse fornecedor e em que qtd/unidade ele cotou. */
+  total: number;
+  quantidade: number;
+  unidade: string;
 }
 
+/** A linha como a cotação compara: sem qtd conhecida, vale 1 (compara o preço). */
+type LinhaParaComparar = Pick<LinhaCotacao, "item_id" | "unidade"> & Partial<Pick<LinhaCotacao, "quantidade" | "unidadeCompra">>;
+
+const paraComparar = (linha: LinhaParaComparar) => ({
+  quantidade: linha.quantidade ?? 1,
+  unidadeCompra: linha.unidadeCompra ?? linha.unidade,
+});
+
+const vencedorDe = (linha: LinhaParaComparar, p: PrecoCotado, manual: boolean): Vencedor => {
+  const c = compraNoFornecedor(paraComparar(linha), p);
+  return {
+    fornecedor_id: p.fornecedor_id,
+    preco: p.preco!,
+    manual,
+    quantidade: c.quantidade,
+    unidade: c.unidade,
+    total: Math.round(p.preco! * c.quantidade * 100) / 100,
+  };
+};
+
 /**
- * Quem leva a linha: o escolhido à mão (se tiver preço) ou o menor preço.
- * Empate: o primeiro na ordem dos fornecedores da cotação.
+ * Quem leva a linha: o escolhido à mão (se tiver preço) ou o menor TOTAL
+ * (preço × a quantidade de cada fornecedor) — o preço da caixa e o da unidade
+ * não se comparam, o total sim. Empate: o primeiro na ordem da cotação.
  */
 export function vencedorDaLinha(
   precos: PrecoCotado[],
-  linha: Pick<LinhaCotacao, "item_id" | "unidade">,
+  linha: LinhaParaComparar,
   ordemFornecedores: string[],
 ): Vencedor | null {
   const daLinha = precos.filter(
@@ -217,19 +294,26 @@ export function vencedorDaLinha(
       ordemFornecedores.includes(p.fornecedor_id),
   );
   const escolhido = daLinha.find((p) => p.escolhido);
-  if (escolhido) return { fornecedor_id: escolhido.fornecedor_id, preco: escolhido.preco!, manual: true };
-  let melhor: PrecoCotado | null = null;
+  if (escolhido) return vencedorDe(linha, escolhido, true);
+  let melhor: Vencedor | null = null;
   for (const id of ordemFornecedores) {
     const p = daLinha.find((x) => x.fornecedor_id === id);
-    if (p && (melhor === null || p.preco! < melhor.preco!)) melhor = p;
+    if (!p) continue;
+    const v = vencedorDe(linha, p, false);
+    if (melhor === null || v.total < melhor.total) melhor = v;
   }
-  return melhor ? { fornecedor_id: melhor.fornecedor_id, preco: melhor.preco!, manual: false } : null;
+  return melhor;
 }
 
 export interface ItemDoPedido {
   linha: LinhaCotacao;
   preco: number;
   subtotal: number;
+  /** Quanto e em que unidade vai no pedido (a do fornecedor, ou a da linha). */
+  quantidade: number;
+  unidade: string;
+  /** A embalagem dele, quando informada ("CX c/ 24 UN"). */
+  embalagem?: string | null;
 }
 
 export interface PedidoDoFornecedor {
@@ -256,9 +340,11 @@ export function pedidosPorFornecedor(
     const fornecedor = fornecedores.find((f) => f.id === v.fornecedor_id)!;
     if (!porFornecedor.has(fornecedor.id)) porFornecedor.set(fornecedor.id, { fornecedor, itens: [], total: 0 });
     const ped = porFornecedor.get(fornecedor.id)!;
-    const subtotal = Math.round(v.preco * linha.quantidade * 100) / 100;
-    ped.itens.push({ linha, preco: v.preco, subtotal });
-    ped.total = Math.round((ped.total + subtotal) * 100) / 100;
+    const embalagem = precos.find(
+      (p) => p.item_id === linha.item_id && p.unidade === linha.unidade && p.fornecedor_id === fornecedor.id,
+    )?.embalagem?.trim() || null;
+    ped.itens.push({ linha, preco: v.preco, subtotal: v.total, quantidade: v.quantidade, unidade: v.unidade, embalagem });
+    ped.total = Math.round((ped.total + v.total) * 100) / 100;
   }
   const pedidos = ordem.filter((id) => porFornecedor.has(id)).map((id) => porFornecedor.get(id)!);
   return { pedidos, semPreco };
@@ -277,10 +363,10 @@ export function faltaParaMinimo(pedido: PedidoDoFornecedor): number {
  */
 export function alternativasDaLinha(
   precos: PrecoCotado[],
-  linha: Pick<LinhaCotacao, "item_id" | "unidade">,
+  linha: LinhaParaComparar,
   ordemFornecedores: string[],
   atual: string,
-): { fornecedor_id: string; preco: number }[] {
+): { fornecedor_id: string; preco: number; total: number }[] {
   return precos
     .filter(
       (p) =>
@@ -290,8 +376,11 @@ export function alternativasDaLinha(
         p.fornecedor_id !== atual &&
         ordemFornecedores.includes(p.fornecedor_id),
     )
-    .map((p) => ({ fornecedor_id: p.fornecedor_id, preco: p.preco! }))
-    .sort((a, b) => a.preco - b.preco || ordemFornecedores.indexOf(a.fornecedor_id) - ordemFornecedores.indexOf(b.fornecedor_id));
+    .map((p) => {
+      const v = vencedorDe(linha, p, false);
+      return { fornecedor_id: p.fornecedor_id, preco: v.preco, total: v.total };
+    })
+    .sort((a, b) => a.total - b.total || ordemFornecedores.indexOf(a.fornecedor_id) - ordemFornecedores.indexOf(b.fornecedor_id));
 }
 
 /** Lista para pedir preço aos fornecedores pelo WhatsApp. */
@@ -309,10 +398,12 @@ export function textoDoPedido(pedido: PedidoDoFornecedor): string {
     `*Pedido — Castelo Inn*`,
     "",
     ...pedido.itens.map(
-      (i) => `• ${formatarQtd(i.linha.quantidade)} ${i.linha.unidadeCompra} — ${descricaoDaLinha(i.linha)} — ${formatarReais(i.preco)}`,
+      (i) =>
+        `• ${formatarQtd(i.quantidade)} ${i.unidade}${i.embalagem ? ` (${i.embalagem})` : ""} — ${descricaoDaLinha(i.linha)} — ${formatarReais(i.preco)}`,
     ),
     "",
     `Total: ${formatarReais(pedido.total)}`,
+    ...(pedido.fornecedor.prazo_boleto?.trim() ? [`Pagamento: boleto ${pedido.fornecedor.prazo_boleto.trim()}`] : []),
   ].join("\n");
 }
 
@@ -347,6 +438,42 @@ function dividir(linha: string, sep: string): string[] {
 export interface LinhaDoOrcamento {
   produto: string;
   preco: number;
+  /** Quanto pedir NESTE fornecedor, na embalagem dele (quando o bloco traz). */
+  quantidade?: number | null;
+  unidade?: string | null;
+  embalagem?: string | null;
+}
+
+/**
+ * O texto para mandar ao Claude junto com a foto ou o PDF do orçamento: as
+ * regras e a lista do que a cotação precisa, com os nomes exatos. Ele lê a
+ * embalagem do fornecedor e devolve o bloco pronto para "Importar orçamento".
+ */
+export function textoParaClaude(fornecedor: Pick<Fornecedor, "nome">, linhas: LinhaCotacao[]): string {
+  return [
+    `Vou te mandar o orçamento do fornecedor ${fornecedor.nome} (foto, print ou PDF).`,
+    "Abaixo está o que eu preciso comprar. Para cada item que ele cotou, responda SÓ",
+    "com um bloco de código neste formato, sem explicação antes:",
+    "",
+    "Produto;Quantidade;Unidade;Preço;Embalagem",
+    "",
+    "Regras:",
+    "- Produto: o nome EXATAMENTE como está na minha lista (copie da lista).",
+    "- Leia a embalagem do fornecedor (pacote com 30, caixa com 24, pacote de 2,5 kg...).",
+    "- Quantidade e Unidade: quanto pedir A ESTE fornecedor, na embalagem DELE, para",
+    "  cobrir o que eu preciso, arredondando para cima. Ex.: preciso 48 UN e ele vende",
+    "  caixa com 24 → 2;CX. Preciso 5 KG e ele vende pacote de 2,5 KG → 2;PCT.",
+    "  Se ele vende na mesma unidade da lista, repita a minha quantidade e unidade.",
+    "- Preço: o preço de UMA embalagem dessa unidade (nunca o total da linha), só o",
+    "  número, com vírgula nos centavos, sem R$. Ex.: 165,09. Ponto vira vírgula.",
+    "- Embalagem: como vem, curto. Ex.: CX c/ 24 UN; PCT 2,5 KG; UN.",
+    "- Item da lista que ele não cotou: não coloque. Não inclua frete, total ou desconto.",
+    "- Se tiver dúvida (embalagem não informada, produto diferente), NÃO invente: deixe",
+    "  a linha de fora e, DEPOIS do bloco, escreva numa linha só os itens em dúvida.",
+    "",
+    "O que eu preciso:",
+    ...linhas.map((l) => `- ${l.nome};${formatarQtd(l.quantidade)};${l.unidadeCompra}${l.marca ? ` (marca: ${l.marca})` : ""}`),
+  ].join("\n");
 }
 
 /**
@@ -363,6 +490,10 @@ export function lerOrcamento(texto: string): { linhas: LinhaDoOrcamento[]; ignor
   const cab = tabela[0].map((c) => nomeParaComparar(c));
   let colProduto = cab.findIndex((c) => /^(PRODUTO|ITEM|DESCRICAO|MATERIAL|NOME)/.test(c));
   let colPreco = cab.findIndex((c) => /(PRECO|VALOR|UNITARIO)/.test(c) && !/TOTAL/.test(c));
+  // Bloco do Claude: quanto pedir e em que embalagem deste fornecedor.
+  const colQtd = cab.findIndex((c) => /^(QUANTIDADE|QTDE?|QTD)\b/.test(c));
+  const colUn = cab.findIndex((c) => /^(UNIDADE|UNID|UND|UN)$/.test(c));
+  const colEmb = cab.findIndex((c) => /^(EMBALAGEM|OBS)/.test(c));
   const temCabecalho = colProduto >= 0 || colPreco >= 0;
   const dados = temCabecalho ? tabela.slice(1) : tabela;
   const linhas: LinhaDoOrcamento[] = [];
@@ -378,7 +509,16 @@ export function lerOrcamento(texto: string): { linhas: LinhaDoOrcamento[]; ignor
       }
     }
     if (!produto.trim() || typeof preco !== "number") { ignoradas++; continue; }
-    linhas.push({ produto: produto.trim(), preco });
+    const q = colQtd >= 0 ? lerPreco(campos[colQtd] || "") : null;
+    const u = colUn >= 0 ? (campos[colUn] || "").trim().toUpperCase() : "";
+    const emb = colEmb >= 0 ? (campos[colEmb] || "").trim() : "";
+    linhas.push({
+      produto: produto.trim(),
+      preco,
+      quantidade: typeof q === "number" && q > 0 ? q : null,
+      unidade: u || null,
+      embalagem: emb || null,
+    });
   }
   return { linhas, ignoradas };
 }

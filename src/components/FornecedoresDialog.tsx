@@ -16,7 +16,7 @@ import { atualizarFornecedor, criarFornecedor, excluirFornecedor, getFornecedore
 
 const ROTULO = "text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1 block";
 
-/** Nome, WhatsApp e pedido mínimo de um fornecedor; e excluir. */
+/** Nome, WhatsApp, pedido mínimo e prazo do boleto de um fornecedor; e excluir. */
 export function EditarFornecedor({
   fornecedor, aoFechar, aoSalvar, aoExcluir,
 }: {
@@ -28,6 +28,7 @@ export function EditarFornecedor({
   const [nome, setNome] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [minimo, setMinimo] = useState("");
+  const [prazo, setPrazo] = useState("");
   const [confirmarExclusao, setConfirmarExclusao] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
@@ -36,6 +37,7 @@ export function EditarFornecedor({
     setNome(fornecedor.nome);
     setWhatsapp(whatsappNaTela(fornecedor.whatsapp) || fornecedor.whatsapp || "");
     setMinimo(precoNoCampo(fornecedor.pedido_minimo));
+    setPrazo(fornecedor.prazo_boleto || "");
     setConfirmarExclusao(false);
   }, [fornecedor]);
 
@@ -53,8 +55,17 @@ export function EditarFornecedor({
     }
     setSalvando(true);
     try {
-      await atualizarFornecedor(fornecedor.id, { nome, whatsapp: numero, pedido_minimo: valorMinimo });
-      aoSalvar({ ...fornecedor, nome: nome.trim().replace(/\s+/g, " ").toUpperCase(), whatsapp: numero, pedido_minimo: valorMinimo });
+      const prazoLimpo = prazo.trim() || null;
+      // O prazo só vai quando mudou: assim, sem o AJUSTE_12, WhatsApp e mínimo continuam salvando.
+      const mudouPrazo = prazoLimpo !== (fornecedor.prazo_boleto || null);
+      await atualizarFornecedor(fornecedor.id, {
+        nome, whatsapp: numero, pedido_minimo: valorMinimo,
+        ...(mudouPrazo ? { prazo_boleto: prazoLimpo } : {}),
+      });
+      aoSalvar({
+        ...fornecedor, nome: nome.trim().replace(/\s+/g, " ").toUpperCase(), whatsapp: numero,
+        pedido_minimo: valorMinimo, prazo_boleto: prazoLimpo,
+      });
       aoFechar();
     } catch (e: any) {
       toast.error(e?.message || "Não foi possível salvar o fornecedor.");
@@ -83,7 +94,7 @@ export function EditarFornecedor({
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{fornecedor?.nome}</DialogTitle>
-          <DialogDescription className="sr-only">Nome, WhatsApp e pedido mínimo do fornecedor.</DialogDescription>
+          <DialogDescription className="sr-only">Nome, WhatsApp, pedido mínimo e prazo do boleto do fornecedor.</DialogDescription>
         </DialogHeader>
         {confirmarExclusao ? (
           <div className="space-y-4">
@@ -124,6 +135,16 @@ export function EditarFornecedor({
                 value={minimo}
                 onChange={(e) => setMinimo(e.target.value)}
                 placeholder="Sem mínimo"
+                className={`${CAMPO} w-full px-3 text-base sm:text-sm`}
+              />
+            </div>
+            <div>
+              <label htmlFor="forn-prazo" className={ROTULO}>Prazo do boleto</label>
+              <input
+                id="forn-prazo"
+                value={prazo}
+                onChange={(e) => setPrazo(e.target.value)}
+                placeholder="Ex.: 28 dias ou 28/35/42"
                 className={`${CAMPO} w-full px-3 text-base sm:text-sm`}
               />
             </div>
@@ -202,6 +223,7 @@ export function GerenciarFornecedores({ aberto, aoFechar }: { aberto: boolean; a
                         <span className="inline-flex items-center gap-1"><MessageCircle className="h-3 w-3" /> {whatsappNaTela(f.whatsapp)}</span>
                       ) : "Sem WhatsApp"}
                       {f.pedido_minimo ? ` · mínimo ${formatarReais(f.pedido_minimo)}` : ""}
+                      {f.prazo_boleto ? ` · boleto ${f.prazo_boleto}` : ""}
                     </span>
                   </span>
                   <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />

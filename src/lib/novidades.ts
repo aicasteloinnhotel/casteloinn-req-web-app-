@@ -43,6 +43,36 @@ export const ROTULO_TIPO: Record<TipoMudanca, string> = {
 
 export const VERSOES: Versao[] = [
   {
+    versao: "1.15",
+    data: "03/12/2026",
+    titulo: "Cotação por fornecedor",
+    mudancas: [
+      {
+        tipo: "melhoria",
+        publico: "almoxarifado",
+        texto:
+          "Cotação refeita: uma coluna por fornecedor, com o pedido dele no pé (total só do que ele ganhou, mínimo e prazo do boleto). “Enviar pedido” fica cinza até atingir o mínimo.",
+      },
+      {
+        tipo: "correcao",
+        publico: "almoxarifado",
+        texto:
+          "Preço de caixa × preço de unidade: cada fornecedor pode ter a própria quantidade e unidade, e ganha o menor total do item. Preço muito longe da última compra ganha um aviso.",
+      },
+      {
+        tipo: "novo",
+        publico: "almoxarifado",
+        texto:
+          "“Copiar para o Claude”: a lista vai junto com a foto do orçamento, e o bloco que volta já traz a embalagem de cada fornecedor e o preço verdadeiro por unidade.",
+      },
+      {
+        tipo: "novo",
+        publico: "almoxarifado",
+        texto: "Prazo do boleto no cadastro do fornecedor; ele aparece na cotação e vai no texto do pedido.",
+      },
+    ],
+  },
+  {
     versao: "1.14",
     data: "26/11/2026",
     titulo: "Churrasco no app",

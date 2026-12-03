@@ -136,6 +136,99 @@ export function EditarLinhaCotacao({
 }
 
 /**
+ * Quantidade e unidade em que UM fornecedor cotou a linha: ele mandou o preço
+ * da caixa, os outros o da unidade. O app não converte embalagem: guarda o
+ * que ele cotou e compara o total da linha (preço × quantidade).
+ */
+export function EditarCompraDoFornecedor({
+  alvo, aoFechar, aoSalvar,
+}: {
+  alvo: { linha: LinhaCotacao; fornecedor: Fornecedor; quantidade: number; unidade: string; propria: boolean; preco: number | null } | null;
+  aoFechar: () => void;
+  aoSalvar: (compra: { quantidade: number; unidade_compra: string } | null) => void;
+}) {
+  const [quantidade, setQuantidade] = useState("");
+  const [unidade, setUnidade] = useState("");
+
+  useEffect(() => {
+    if (!alvo) return;
+    setQuantidade(formatarQtd(alvo.quantidade));
+    setUnidade(alvo.unidade);
+  }, [alvo]);
+
+  const qtd = lerPreco(quantidade);
+  const u = unidade.trim().toUpperCase();
+  const valido = typeof qtd === "number" && qtd > 0 && !!u;
+  const total = valido && alvo?.preco != null ? Math.round(alvo.preco * (qtd as number) * 100) / 100 : null;
+
+  const salvar = () => {
+    if (!alvo || !valido) {
+      toast.error("Informe a quantidade e a unidade.");
+      return;
+    }
+    // Igual à linha = sem embalagem própria.
+    const igual = qtd === alvo.linha.quantidade && u === alvo.linha.unidadeCompra;
+    aoSalvar(igual ? null : { quantidade: qtd as number, unidade_compra: u });
+  };
+
+  return (
+    <Dialog open={!!alvo} onOpenChange={(o) => { if (!o) aoFechar(); }}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="[overflow-wrap:anywhere]">{alvo?.linha.nome}</DialogTitle>
+          <DialogDescription>
+            Como a <strong className="text-slate-700">{alvo?.fornecedor.nome}</strong> cotou. Vale só para ela.
+          </DialogDescription>
+        </DialogHeader>
+        {alvo && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="compra-qtd" className={ROTULO}>Quantidade</label>
+                <input id="compra-qtd" inputMode="decimal" value={quantidade} onChange={(e) => setQuantidade(e.target.value)}
+                  onFocus={(e) => e.target.select()} className={`${CAMPO} w-full px-3 text-base sm:text-sm`} />
+              </div>
+              <div>
+                <label htmlFor="compra-un" className={ROTULO}>Unidade</label>
+                <input id="compra-un" list="unidades-da-compra" value={unidade} onChange={(e) => setUnidade(e.target.value)}
+                  className={`${CAMPO} w-full px-3 uppercase text-base sm:text-sm`} />
+                <datalist id="unidades-da-compra">
+                  {UNIDADES_CADASTRO.map((x) => <option key={x.valor} value={x.valor}>{x.rotulo}</option>)}
+                </datalist>
+              </div>
+            </div>
+            <p className="text-xs text-slate-600">
+              Na cotação: {formatarQtd(alvo.linha.quantidade)} {alvo.linha.unidadeCompra}.
+              {total != null && valido && (
+                <> Aqui: {formatarQtd(qtd as number)} {u} × {formatarReais(alvo.preco)} = <strong className="text-slate-900">{formatarReais(total)}</strong>.</>
+              )}
+            </p>
+            <div className="flex items-center gap-2 pt-1">
+              {alvo.propria && (
+                <Button variant="ghost" onClick={() => aoSalvar(null)} className="h-10 px-2.5 mr-auto font-bold text-slate-600 hover:bg-slate-100">
+                  <RotateCcw className="h-4 w-4" /> Igual à linha
+                </Button>
+              )}
+              <Button variant="outline" onClick={aoFechar} className={`h-10 font-bold ${alvo.propria ? "" : "ml-auto"}`}>Cancelar</Button>
+              <Button onClick={salvar} disabled={!valido} className="h-10 px-4 bg-teal-600 hover:bg-teal-700 text-white font-bold">Salvar</Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Uma linha do orçamento já casada com a cotação. */
+export type ItemImportado = {
+  chave: string;
+  preco: number;
+  quantidade?: number | null;
+  unidade?: string | null;
+  embalagem?: string | null;
+};
+
+/**
  * Importar o orçamento de um fornecedor. O orçamento chega em foto ou PDF; vira
  * texto .csv (produto e preço) e é colado aqui — ou vem como arquivo. Mostra o
  * que foi achado antes de preencher; o que não foi achado dá para escolher.
@@ -148,7 +241,7 @@ export function ImportarOrcamento({
   inicial: string | null;
   linhas: LinhaCotacao[];
   aoFechar: () => void;
-  aoPreencher: (fornecedor: Fornecedor, itens: { chave: string; preco: number }[]) => Promise<void>;
+  aoPreencher: (fornecedor: Fornecedor, itens: ItemImportado[]) => Promise<void>;
 }) {
   const [fornecedorId, setFornecedorId] = useState("");
   const [texto, setTexto] = useState("");
@@ -188,7 +281,16 @@ export function ImportarOrcamento({
     if (!fornecedor) return;
     setPreenchendo(true);
     try {
-      await aoPreencher(fornecedor, prontas.map((c) => ({ chave: c.chave!, preco: c.orcamento.preco })));
+      await aoPreencher(
+        fornecedor,
+        prontas.map((c) => ({
+          chave: c.chave!,
+          preco: c.orcamento.preco,
+          quantidade: c.orcamento.quantidade,
+          unidade: c.orcamento.unidade,
+          embalagem: c.orcamento.embalagem,
+        })),
+      );
     } finally {
       setPreenchendo(false);
     }
@@ -221,7 +323,7 @@ export function ImportarOrcamento({
             value={texto}
             onChange={(e) => { setTexto(e.target.value); setEscolhas({}); }}
             rows={orcamento.length > 0 ? 2 : 5}
-            placeholder={"Cole aqui. Exemplo:\nProduto;Preço\nCHOC NESTLE SUFLAIR 50GR;82,15"}
+            placeholder={"Cole aqui o bloco que o Claude devolveu. Exemplo:\nProduto;Quantidade;Unidade;Preço;Embalagem\nPILHA AAA;2;CX;165,09;CX c/ 24 UN"}
             aria-label="Texto do orçamento"
             className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-teal-500 resize-y"
           />
@@ -242,7 +344,16 @@ export function ImportarOrcamento({
                 <div key={i} className={`flex flex-col sm:flex-row sm:items-center gap-2 px-3 py-2 ${c.chave ? "" : "bg-amber-50/60"}`}>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-slate-800 [overflow-wrap:anywhere]">{c.orcamento.produto}</p>
-                    <p className="text-xs font-bold text-slate-600 tabular-nums">{formatarReais(c.orcamento.preco)}</p>
+                    <p className="text-xs font-bold text-slate-600 tabular-nums">
+                      {c.orcamento.quantidade && c.orcamento.unidade
+                        ? `${formatarQtd(c.orcamento.quantidade)} ${c.orcamento.unidade} × `
+                        : ""}
+                      {formatarReais(c.orcamento.preco)}
+                      {c.orcamento.quantidade && c.orcamento.unidade && (
+                        <> = {formatarReais(Math.round(c.orcamento.preco * c.orcamento.quantidade * 100) / 100)}</>
+                      )}
+                      {c.orcamento.embalagem && <span className="font-medium text-slate-500"> · {c.orcamento.embalagem}</span>}
+                    </p>
                   </div>
                   <select
                     value={c.chave || ""}

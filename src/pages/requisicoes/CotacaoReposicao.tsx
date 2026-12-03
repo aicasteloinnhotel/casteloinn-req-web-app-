@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { format } from "date-fns";
-import { ArrowLeft, ArrowRightLeft, Check, ChevronDown, Copy, FileUp, MessageCircle, Pencil, Plus, Truck, X } from "lucide-react";
+import {
+  AlertTriangle, ArrowLeft, ArrowRightLeft, Check, ChevronDown, Copy, FileUp, MessageCircle, Pencil, Plus, Sparkles, Truck, X,
+} from "lucide-react";
 import { EditarFornecedor } from "@/components/FornecedoresDialog";
-import { EditarLinhaCotacao, ImportarOrcamento } from "@/components/CotacaoDialogs";
+import { EditarCompraDoFornecedor, EditarLinhaCotacao, ImportarOrcamento, type ItemImportado } from "@/components/CotacaoDialogs";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -18,29 +20,35 @@ import {
   getFornecedores,
   getLinhasEditadas,
   getUltimosPrecos,
+  salvarCompraDoFornecedor,
   salvarLinha,
   salvarPreco,
   tirarFornecedorDaCotacao,
   type UltimoPreco,
 } from "@/services/cotacao";
 import {
-  partesDaCompra,
-  type EdicaoDeLinha,
   alternativasDaLinha,
+  compraNoFornecedor,
   faltaParaMinimo,
-  linkWhatsapp,
   formatarReais,
   lerPreco,
+  linkWhatsapp,
   montarLinhas,
+  partesDaCompra,
   pedidosPorFornecedor,
   precoNoCampo,
+  precoPorUnidadeDaLinha,
   textoDoPedido,
+  textoParaClaude,
   textoParaPedirPreco,
+  totalNoFornecedor,
   vencedorDaLinha,
+  type EdicaoDeLinha,
   type Fornecedor,
   type LinhaCotacao,
   type PedidoDoFornecedor,
   type PrecoCotado,
+  type Vencedor,
 } from "@/lib/cotacao";
 import { PRAZOS_AGUARDANDO, type FotoDeEstado } from "@/lib/estadoReposicao";
 import { formatarQtd } from "@/lib/unidades";
@@ -64,16 +72,22 @@ const copiar = async (texto: string, aviso: string) => {
   }
 };
 
+/** Preço muito longe da última compra (na mesma unidade): mais de 50% para cima ou para baixo. */
+const LIMITE_FORA_DA_CURVA = 0.5;
+
 /**
  * Campo de preço: digita como quiser ("4,10", "4.10", "R$ 4,10") e grava ao
- * sair do campo (ou Enter). Vazio apaga o preço.
+ * sair do campo. Enter desce para o próximo item do MESMO fornecedor — é como
+ * o orçamento chega, de cima para baixo. Vazio apaga o preço.
  */
 function CampoPreco({
-  valor, melhor, rotulo, aoSalvar,
+  valor, melhor, alerta, rotulo, fornecedorId, aoSalvar,
 }: {
   valor: number | null;
   melhor: boolean;
+  alerta?: string | null;
   rotulo: string;
+  fornecedorId: string;
   aoSalvar: (preco: number | null) => void;
 }) {
   const [texto, setTexto] = useState(precoNoCampo(valor));
@@ -88,24 +102,128 @@ function CampoPreco({
     setTexto(precoNoCampo(lido));
     if (lido !== valor) aoSalvar(lido);
   };
+  const descer = (campo: HTMLInputElement) => {
+    const daColuna = Array.from(document.querySelectorAll<HTMLInputElement>(`input[data-preco-de="${fornecedorId}"]`))
+      .filter((c) => c.offsetParent !== null);
+    const i = daColuna.indexOf(campo);
+    if (i >= 0 && i < daColuna.length - 1) daColuna[i + 1].focus();
+    else campo.blur();
+  };
   return (
     <input
       type="text"
       inputMode="decimal"
       enterKeyHint="next"
+      data-preco-de={fornecedorId}
       value={texto}
       onChange={(e) => setTexto(e.target.value)}
       onBlur={confirmar}
       onFocus={(e) => e.target.select()}
       onKeyDown={(e) => {
-        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        if (e.key === "Enter") {
+          e.preventDefault();
+          descer(e.currentTarget);
+        }
       }}
       placeholder="—"
       aria-label={rotulo}
-      className={`h-10 w-full rounded-lg border px-2 text-right text-base sm:text-sm tabular-nums font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500 ${
-        melhor ? "bg-emerald-50 border-emerald-300 text-emerald-800 font-black" : "bg-white border-slate-200 text-slate-800"
+      title={alerta || undefined}
+      className={`h-10 min-w-0 w-full rounded-lg border px-2 text-right text-base sm:text-sm tabular-nums font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+        alerta
+          ? "bg-amber-50 border-amber-400 text-amber-900"
+          : melhor
+            ? "bg-emerald-50 border-emerald-300 text-emerald-800 font-black"
+            : "bg-white border-slate-200 text-slate-800"
       }`}
     />
+  );
+}
+
+/**
+ * Uma célula de preço: o círculo diz quem leva (tocar escolhe este
+ * fornecedor; tocar de novo volta ao menor total), o preço como ele mandou e,
+ * embaixo, em que qtd/unidade ele cotou e o total da linha nele.
+ */
+function CelulaPreco({
+  linha, fornecedor, preco, vencedor, alerta, aoSalvarPreco, aoLevar, aoEditarCompra,
+}: {
+  linha: LinhaCotacao;
+  fornecedor: Fornecedor;
+  preco: PrecoCotado | undefined;
+  vencedor: Vencedor | null;
+  alerta: string | null;
+  aoSalvarPreco: (p: number | null) => void;
+  aoLevar: () => void;
+  aoEditarCompra: () => void;
+}) {
+  const temPreco = preco?.preco != null;
+  const leva = vencedor?.fornecedor_id === fornecedor.id;
+  const compra = compraNoFornecedor(linha, preco);
+  const total = totalNoFornecedor(linha, preco);
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-1.5">
+        {temPreco ? (
+          <button
+            type="button"
+            onClick={aoLevar}
+            aria-label={leva ? `${fornecedor.nome} leva ${linha.nome}` : `Levar ${linha.nome} da ${fornecedor.nome}`}
+            title={leva ? (vencedor?.manual ? "Escolhido à mão — tocar volta ao menor total" : "Menor total: leva daqui") : "Levar daqui"}
+            className={`h-6 w-6 shrink-0 rounded-full border-2 flex items-center justify-center transition-colors ${
+              leva
+                ? vencedor?.manual
+                  ? "border-teal-700 bg-teal-700 text-white"
+                  : "border-emerald-500 bg-emerald-500 text-white"
+                : "border-slate-300 bg-white hover:border-teal-500"
+            }`}
+          >
+            {leva && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+          </button>
+        ) : (
+          <span className="h-6 w-6 shrink-0" aria-hidden />
+        )}
+        <CampoPreco
+          valor={preco?.preco ?? null}
+          melhor={leva}
+          alerta={alerta}
+          rotulo={`Preço de ${linha.nome} na ${fornecedor.nome}`}
+          fornecedorId={fornecedor.id}
+          aoSalvar={aoSalvarPreco}
+        />
+      </div>
+      <div className="flex items-center justify-between gap-1 pl-7">
+        <button
+          type="button"
+          onClick={aoEditarCompra}
+          title="Em que quantidade e unidade este fornecedor cotou"
+          className={`inline-flex items-center gap-0.5 rounded-md px-1 -mx-1 text-[11px] tabular-nums hover:bg-slate-100 ${
+            compra.propria ? "font-black text-teal-700" : "font-medium text-slate-400"
+          }`}
+        >
+          {formatarQtd(compra.quantidade)} {compra.unidade}
+          <Pencil className="h-2.5 w-2.5 opacity-60" />
+        </button>
+        {total != null && (
+          <span className={`text-[11px] tabular-nums ${leva ? "font-bold text-emerald-800" : "text-slate-500"}`}>
+            {formatarReais(total)}
+          </span>
+        )}
+      </div>
+      {/* Outra embalagem: como vem e o preço verdadeiro na unidade da cotação. */}
+      {temPreco && compra.propria && (
+        <p className="pl-7 text-[10px] leading-tight text-slate-500 [overflow-wrap:anywhere]">
+          {preco?.embalagem ? `${preco.embalagem} · ` : ""}
+          <span className="font-bold text-slate-700 tabular-nums whitespace-nowrap">
+            ≈ {formatarReais(precoPorUnidadeDaLinha(linha, preco))}/{linha.unidadeCompra}
+          </span>
+        </p>
+      )}
+      {alerta && (
+        <p className="pl-7 flex items-center gap-1 text-[10px] font-semibold text-amber-800 leading-tight">
+          <AlertTriangle className="h-3 w-3 shrink-0" /> {alerta}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -130,6 +248,7 @@ export default function CotacaoReposicao() {
   const [aplicando, setAplicando] = useState(false);
   const [edicoes, setEdicoes] = useState<EdicaoDeLinha[]>([]);
   const [editandoLinha, setEditandoLinha] = useState<LinhaCotacao | null>(null);
+  const [editandoCompra, setEditandoCompra] = useState<{ linha: LinhaCotacao; fornecedor: Fornecedor } | null>(null);
   const [importando, setImportando] = useState(false);
 
   const carregar = useCallback(async (mostrar = true) => {
@@ -187,29 +306,59 @@ export default function CotacaoReposicao() {
   const ativo = fornecedoresDaCotacao.find((f) => f.id === fornecedorAtivo) ?? fornecedoresDaCotacao[0] ?? null;
   const totalGeral = Math.round(pedidos.reduce((s, p) => s + p.total, 0) * 100) / 100;
 
-  const precoDe = (linha: LinhaCotacao, fornecedorId: string) =>
-    precos.find((p) => p.item_id === linha.item_id && p.unidade === linha.unidade && p.fornecedor_id === fornecedorId)?.preco ?? null;
+  const precoDaCelula = (linha: LinhaCotacao, fornecedorId: string) =>
+    precos.find((p) => p.item_id === linha.item_id && p.unidade === linha.unidade && p.fornecedor_id === fornecedorId);
 
   const nomeDe = (id: string | null | undefined) => todos.find((f) => f.id === id)?.nome || "";
+  const pedidoDe = (fornecedorId: string) => pedidos.find((p) => p.fornecedor.id === fornecedorId);
+  const preenchidosDe = (fornecedorId: string) => linhas.filter((l) => precoDaCelula(l, fornecedorId)?.preco != null).length;
+
+  /** Aviso quando o preço está muito longe da última compra, na mesma unidade. */
+  const alertaDe = (linha: LinhaCotacao, preco: PrecoCotado | undefined): string | null => {
+    const u = ultimos[linha.item_id];
+    if (!u || preco?.preco == null || !(u.preco > 0)) return null;
+    const unidade = compraNoFornecedor(linha, preco).unidade;
+    if ((u.unidade || "").toUpperCase() !== unidade) return null;
+    const razao = preco.preco / u.preco;
+    if (Math.abs(razao - 1) <= LIMITE_FORA_DA_CURVA) return null;
+    return `Última compra: ${formatarReais(u.preco)}/${unidade}. Confira a embalagem.`;
+  };
 
   // ---------- ações ----------
 
+  const atualizarCelula = (linha: LinhaCotacao, fornecedorId: string, mudar: (p: PrecoCotado) => PrecoCotado) =>
+    setPrecos((atual) => {
+      const ehDela = (p: PrecoCotado) => p.item_id === linha.item_id && p.unidade === linha.unidade && p.fornecedor_id === fornecedorId;
+      const anterior = atual.find(ehDela) ?? { item_id: linha.item_id, unidade: linha.unidade, fornecedor_id: fornecedorId, preco: null };
+      return [...atual.filter((p) => !ehDela(p)), mudar(anterior)];
+    });
+
   const gravarPreco = async (linha: LinhaCotacao, fornecedorId: string, preco: number | null) => {
     const antes = precos;
-    setPrecos((atual) => {
-      const resto = atual.filter(
-        (p) => !(p.item_id === linha.item_id && p.unidade === linha.unidade && p.fornecedor_id === fornecedorId),
-      );
-      const anterior = atual.find(
-        (p) => p.item_id === linha.item_id && p.unidade === linha.unidade && p.fornecedor_id === fornecedorId,
-      );
-      return [...resto, { item_id: linha.item_id, unidade: linha.unidade, fornecedor_id: fornecedorId, preco, escolhido: !!anterior?.escolhido && preco != null }];
-    });
+    atualizarCelula(linha, fornecedorId, (p) => ({ ...p, preco, escolhido: !!p.escolhido && preco != null }));
     try {
       await salvarPreco(lote, linha.item_id, linha.unidade, fornecedorId, preco);
     } catch (e: any) {
       setPrecos(antes);
       toast.error(e?.message || "Não foi possível gravar o preço.");
+    }
+  };
+
+  const gravarCompra = async (compra: { quantidade: number; unidade_compra: string } | null) => {
+    if (!editandoCompra) return;
+    const { linha, fornecedor } = editandoCompra;
+    const antes = precos;
+    // A descrição da embalagem (do orçamento importado) continua; voltar à linha a apaga.
+    const embalagem = compra ? precoDaCelula(linha, fornecedor.id)?.embalagem ?? null : null;
+    atualizarCelula(linha, fornecedor.id, (p) => ({
+      ...p, quantidade: compra?.quantidade ?? null, unidade_compra: compra?.unidade_compra ?? null, embalagem,
+    }));
+    setEditandoCompra(null);
+    try {
+      await salvarCompraDoFornecedor(lote, linha.item_id, linha.unidade, fornecedor.id, compra ? { ...compra, embalagem } : null);
+    } catch (e: any) {
+      setPrecos(antes);
+      toast.error(e?.message || "Não foi possível salvar a quantidade.");
     }
   };
 
@@ -226,6 +375,16 @@ export default function CotacaoReposicao() {
       setPrecos(antes);
       toast.error(e?.message || "Não foi possível escolher o fornecedor.");
     }
+  };
+
+  /** O círculo: leva deste fornecedor; tocar no escolhido à mão volta ao menor total. */
+  const tocarLeva = (linha: LinhaCotacao, fornecedorId: string) => {
+    const v = vencedorDaLinha(precos, linha, ordem);
+    if (v?.fornecedor_id === fornecedorId) {
+      if (v.manual) escolher(linha, null);
+      return;
+    }
+    escolher(linha, fornecedorId);
   };
 
   const incluirFornecedor = async (f: Fornecedor) => {
@@ -274,18 +433,39 @@ export default function CotacaoReposicao() {
     }
   };
 
-  /** Preenche os preços do orçamento importado na coluna do fornecedor. */
-  const preencherOrcamento = async (fornecedor: Fornecedor, itens: { chave: string; preco: number }[]) => {
+  /**
+   * Preenche o orçamento importado na coluna do fornecedor: o preço e, quando
+   * o bloco traz, quanto pedir na embalagem dele (2 CX em vez de 48 UN).
+   */
+  const preencherOrcamento = async (fornecedor: Fornecedor, itens: ItemImportado[]) => {
     let feitos = 0;
-    for (const { chave, preco } of itens) {
+    let emOutraEmbalagem = 0;
+    for (const { chave, preco, quantidade, unidade, embalagem } of itens) {
       const linha = linhas.find((l) => l.chave === chave);
       if (!linha) continue;
       await gravarPreco(linha, fornecedor.id, preco);
+      if (quantidade && unidade) {
+        const igual = quantidade === linha.quantidade && unidade.toUpperCase() === linha.unidadeCompra;
+        const compra = igual && !embalagem ? null : { quantidade, unidade_compra: unidade.toUpperCase(), embalagem: embalagem || null };
+        atualizarCelula(linha, fornecedor.id, (p) => ({
+          ...p, quantidade: compra?.quantidade ?? null, unidade_compra: compra?.unidade_compra ?? null, embalagem: compra?.embalagem ?? null,
+        }));
+        try {
+          await salvarCompraDoFornecedor(lote, linha.item_id, linha.unidade, fornecedor.id, compra);
+          if (!igual) emOutraEmbalagem++;
+        } catch (e: any) {
+          toast.error(e?.message || "Não foi possível salvar a embalagem.");
+          break;
+        }
+      }
       feitos++;
     }
     setImportando(false);
     setFornecedorAtivo(fornecedor.id);
-    toast.success(`${feitos} ${feitos === 1 ? "preço preenchido" : "preços preenchidos"} na ${fornecedor.nome}.`);
+    toast.success(
+      `${feitos} ${feitos === 1 ? "preço preenchido" : "preços preenchidos"} na ${fornecedor.nome}` +
+        (emOutraEmbalagem > 0 ? ` (${emOutraEmbalagem} em outra embalagem).` : "."),
+    );
   };
 
   /** Abre a conversa do fornecedor com o texto escrito; sem número, copia. */
@@ -298,7 +478,7 @@ export default function CotacaoReposicao() {
     copiar(texto, `${f.nome} não tem WhatsApp cadastrado: o texto foi copiado.`);
   };
 
-  /** Pedido abaixo do mínimo: cada item vai para o próximo mais barato. */
+  /** Pedido abaixo do mínimo: cada item vai para o próximo de menor total. */
   const passarParaOutros = async (pedido: PedidoDoFornecedor) => {
     let movidos = 0;
     for (const i of pedido.itens) {
@@ -331,11 +511,12 @@ export default function CotacaoReposicao() {
     try {
       await fazerPedido(
         pedido.itens.map((i) => {
-          const outraCompra = i.linha.unidadeCompra !== i.linha.unidade || i.linha.quantidade !== i.linha.quantidadeReposicao;
+          // A compra é a do fornecedor (2 CX), não necessariamente a da necessidade (24 UN).
+          const outraCompra = i.unidade !== i.linha.unidade || i.quantidade !== i.linha.quantidadeReposicao;
           return {
             ids: i.linha.ids,
             preco: i.preco,
-            ...(outraCompra ? { compra: { unidade: i.linha.unidadeCompra, partes: partesDaCompra(i.linha) } } : {}),
+            ...(outraCompra ? { compra: { unidade: i.unidade, partes: partesDaCompra(i.linha, i.quantidade) } } : {}),
           };
         }),
         pedido.fornecedor.id,
@@ -372,18 +553,6 @@ export default function CotacaoReposicao() {
   if (carregando) {
     return <div className="text-center py-10 text-slate-600 font-medium">Carregando a cotação...</div>;
   }
-
-  const voltar = (
-    <Button
-      variant="ghost"
-      size="icon"
-      onClick={() => navigate("/reposicao")}
-      aria-label="Voltar para a Lista de Reposição"
-      className="rounded-full bg-slate-100 hover:bg-slate-200 text-teal-900 shrink-0"
-    >
-      <ArrowLeft className="h-5 w-5" />
-    </Button>
-  );
 
   if (erro || linhas.length === 0) {
     return (
@@ -436,78 +605,183 @@ export default function CotacaoReposicao() {
     return (
       <span className="block text-[11px] font-medium text-slate-500">
         Última: {formatarReais(u.preco)}
-        {u.unidade && u.unidade.toUpperCase() !== linha.unidadeCompra ? `/${u.unidade}` : ""}
+        {u.unidade ? `/${u.unidade}` : ""}
         {u.fornecedor_id && nomeDe(u.fornecedor_id) ? ` · ${nomeDe(u.fornecedor_id)}` : ""}
         {` · ${format(new Date(u.em), "dd/MM")}`}
       </span>
     );
   };
 
+  /** Nome do fornecedor com o menu: pedir preço, cadastro, tirar. */
+  const menuDoFornecedor = (f: Fornecedor, classe: string) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<button type="button" className={classe} />}>
+        <span className="truncate">{f.nome}</span>
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg">
+        <DropdownMenuItem onClick={() => abrirWhatsapp(f, textoParaPedirPreco(linhas))} className={ITEM_DO_MENU}>
+          <MessageCircle className="h-3.5 w-3.5 mr-2 text-slate-500" />
+          {f.whatsapp ? "Pedir preço no WhatsApp" : "Copiar lista para pedir preço"}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() =>
+            copiar(textoParaClaude(f, linhas), "Copiado. Cole no Claude junto com a foto ou o PDF do orçamento da " + f.nome + ".")
+          }
+          className={ITEM_DO_MENU}
+        >
+          <Sparkles className="h-3.5 w-3.5 mr-2 text-slate-500" /> Copiar para o Claude (orçamento)
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setEditandoFornecedor(f)} className={ITEM_DO_MENU}>
+          <Pencil className="h-3.5 w-3.5 mr-2 text-slate-500" /> WhatsApp, mínimo e prazo do boleto
+        </DropdownMenuItem>
+        <div className="h-px bg-slate-100 my-1.5" />
+        <DropdownMenuItem
+          onClick={() => (precos.some((p) => p.fornecedor_id === f.id && p.preco != null) ? setParaTirar(f) : tirarFornecedor(f))}
+          className={`${ITEM_DO_MENU} text-red-700 focus:bg-red-50`}
+        >
+          <X className="h-3.5 w-3.5 mr-2" /> Tirar desta cotação
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  /**
+   * O pé da coluna do fornecedor: o que ele ganhou (só isso soma), o mínimo,
+   * o prazo do boleto e o pedido. "Enviar pedido" fica cinza até o mínimo.
+   */
+  const rodapeDe = (f: Fornecedor, compacto = false) => {
+    const pedido = pedidoDe(f.id);
+    const total = pedido?.total ?? 0;
+    const falta = pedido ? faltaParaMinimo(pedido) : Number(f.pedido_minimo) || 0;
+    const minimo = Number(f.pedido_minimo) || 0;
+    const liberado = !!pedido && falta === 0;
+    const podeTrocar = !!pedido && falta > 0 && pedido.itens.some((i) => alternativasDaLinha(precos, i.linha, ordem, f.id).length > 0);
+    const motivo = !pedido ? "Não ganhou nenhum item" : falta > 0 ? `Faltam ${formatarReais(falta)} para o mínimo` : undefined;
+    const ganhou = pedido ? `Ganhou ${pedido.itens.length} ${pedido.itens.length === 1 ? "item" : "itens"}` : "Não ganhou itens";
+    const linhaDoMinimo = minimo > 0 && (
+      falta > 0 ? (
+        <p className="font-semibold text-amber-800 tabular-nums">Faltam {formatarReais(falta)} <span className="font-medium">(mín. {formatarReais(minimo)})</span></p>
+      ) : (
+        <p className="font-semibold text-emerald-700 tabular-nums"><Check className="inline h-3 w-3 -mt-0.5" /> Mínimo atingido</p>
+      )
+    );
+    const prazo = (
+      <button type="button" onClick={() => setEditandoFornecedor(f)} className="text-left text-slate-500 hover:text-teal-700">
+        {f.prazo_boleto ? <>Boleto <strong className="text-slate-700">{f.prazo_boleto}</strong></> : compacto ? "Sem prazo" : "Prazo do boleto não informado"}
+      </button>
+    );
+    return (
+      <div className="space-y-2">
+        {compacto ? (
+          // Celular: total e prazo numa linha, o mínimo embaixo; os botões lado a lado.
+          <div className="text-[11px] leading-snug">
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="min-w-0">
+                <span className="font-black uppercase tracking-wider text-slate-500 text-[10px]">{ganhou}</span>{" "}
+                <strong className="text-base font-black text-slate-900 tabular-nums">{formatarReais(total)}</strong>
+              </p>
+              <span className="shrink-0">{prazo}</span>
+            </div>
+            {linhaDoMinimo}
+          </div>
+        ) : (
+          <>
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">{ganhou}</p>
+              <p className="text-lg font-black text-slate-900 tabular-nums leading-tight">{formatarReais(total)}</p>
+            </div>
+            <div className="space-y-0.5 text-[11px] leading-snug">
+              {linhaDoMinimo}
+              {prazo}
+            </div>
+          </>
+        )}
+        <div className={compacto ? "flex gap-2" : "space-y-2"}>
+        <Button
+          onClick={() => pedido && abrirWhatsapp(f, textoDoPedido(pedido))}
+          disabled={!liberado}
+          title={motivo || (f.whatsapp ? "Abrir a conversa com o pedido escrito" : "Copiar o pedido (sem WhatsApp cadastrado)")}
+          className={`${compacto ? "flex-1 min-w-0" : "w-full"} h-10 font-bold shadow-none bg-teal-600 hover:bg-teal-700 text-white disabled:bg-slate-200 disabled:text-slate-500 disabled:opacity-100`}
+        >
+          {f.whatsapp ? <MessageCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+          Enviar pedido
+        </Button>
+        {pedido && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={aplicando}
+              render={<Button variant="outline" className={`${compacto ? "shrink-0 h-10 px-3" : "w-full h-9"} text-xs font-bold text-teal-800 border-teal-200 bg-white hover:bg-teal-50 shadow-none`} />}
+            >
+              <Truck className="h-3.5 w-3.5" /> Pedido feito <ChevronDown className="h-3.5 w-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg">
+              <div className="px-2 pt-1.5 pb-1 text-[10px] font-black text-slate-500 uppercase tracking-wider">
+                Previsão de chegada
+              </div>
+              {PRAZOS_AGUARDANDO.map((o) => (
+                <DropdownMenuItem key={o.prazo} onClick={() => pedidoFeito(pedido, o.prazo)} className={`${ITEM_DO_MENU} pl-4`}>
+                  {o.rotulo}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        </div>
+        {podeTrocar && (
+          <button
+            type="button"
+            onClick={() => pedido && passarParaOutros(pedido)}
+            className="w-full inline-flex items-center justify-center gap-1 text-[11px] font-bold text-amber-900 hover:underline"
+          >
+            <ArrowRightLeft className="h-3 w-3" /> Passar os itens para outros
+          </button>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div className="space-y-5 max-w-6xl mx-auto pb-10">
+    <div className="space-y-4 max-w-7xl mx-auto pb-10">
       {/* Cabeçalho */}
       <div className="flex flex-wrap items-center gap-3">
-        {voltar}
-        <div className="min-w-0 flex-1 basis-48">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => navigate("/reposicao")}
+          aria-label="Voltar para a Lista de Reposição"
+          className="rounded-full bg-slate-100 hover:bg-slate-200 text-teal-900 shrink-0"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </Button>
+        <div className="min-w-0 flex-1 basis-40">
           <h1 className={TITULO}>Cotação {numero}</h1>
           <p className="text-xs font-medium text-slate-500 tabular-nums">
             {criadaEm ? `${format(new Date(criadaEm), "dd/MM HH:mm")} · ` : ""}
             {linhas.length} {linhas.length === 1 ? "item" : "itens"}
             {semPreco.length > 0 && semPreco.length < linhas.length && ` · ${semPreco.length} sem preço`}
+            {totalGeral > 0 && <> · total <strong className="text-slate-700">{formatarReais(totalGeral)}</strong></>}
           </p>
         </div>
-      </div>
-
-      {/* Fornecedores da cotação */}
-      <section className="space-y-2">
-        <h2 className={TITULO_DE_GRUPO}>Fornecedores</h2>
-        <div className="flex flex-wrap items-center gap-2">
-          {fornecedoresDaCotacao.map((f) => (
-            <DropdownMenu key={f.id}>
-              <DropdownMenuTrigger
-                render={
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1.5 h-9 pl-3 pr-2 rounded-full border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:border-slate-300 hover:bg-slate-50"
-                  />
-                }
-              >
-                {f.whatsapp && <MessageCircle className="h-3.5 w-3.5 text-teal-600" aria-label="Tem WhatsApp" />}
-                {f.nome}
-                {f.pedido_minimo ? (
-                  <span className="text-[11px] font-semibold text-slate-400 tabular-nums">mín {formatarReais(f.pedido_minimo)}</span>
-                ) : null}
-                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-60 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg">
-                <DropdownMenuItem onClick={() => abrirWhatsapp(f, textoParaPedirPreco(linhas))} className={ITEM_DO_MENU}>
-                  <MessageCircle className="h-3.5 w-3.5 mr-2 text-slate-500" />
-                  {f.whatsapp ? "Pedir preço no WhatsApp" : "Copiar lista (sem WhatsApp)"}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setEditandoFornecedor(f)} className={ITEM_DO_MENU}>
-                  <Pencil className="h-3.5 w-3.5 mr-2 text-slate-500" /> WhatsApp e pedido mínimo
-                </DropdownMenuItem>
-                <div className="h-px bg-slate-100 my-1.5" />
-                <DropdownMenuItem
-                  onClick={() => (precos.some((p) => p.fornecedor_id === f.id && p.preco != null) ? setParaTirar(f) : tirarFornecedor(f))}
-                  className={`${ITEM_DO_MENU} text-red-700 focus:bg-red-50`}
-                >
-                  <X className="h-3.5 w-3.5 mr-2" /> Tirar desta cotação
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ))}
-          {fornecedoresDaCotacao.length > 0 && (
+        {fornecedoresDaCotacao.length > 0 && (
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setImportando(true)}
+              className="h-10 px-3 font-bold text-teal-700 border-teal-200 bg-white hover:bg-teal-50 shadow-none"
+            >
+              <FileUp className="h-4 w-4" /> Importar orçamento
+            </Button>
             <Button
               variant="outline"
               onClick={() => setIncluindo(true)}
-              className="h-9 px-3 rounded-full font-bold text-teal-700 border-dashed border-teal-300 bg-white hover:bg-teal-50 shadow-none"
+              className="h-10 px-3 font-bold text-teal-700 border-dashed border-teal-300 bg-white hover:bg-teal-50 shadow-none"
             >
               <Plus className="h-4 w-4" /> Fornecedor
             </Button>
-          )}
-        </div>
-      </section>
+          </div>
+        )}
+      </div>
 
       {fornecedoresDaCotacao.length === 0 ? (
         // Cotação nova: os fornecedores cadastrados à mão, um toque para incluir.
@@ -518,329 +792,176 @@ export default function CotacaoReposicao() {
         </div>
       ) : (
         <>
-          {/* PREÇOS — computador: a tabela inteira, como a planilha. */}
-          <section className="space-y-2">
-            {/* O orçamento que chega em foto ou PDF: vira .csv e entra aqui, num lugar só. */}
-            <div className="flex items-end justify-between gap-2">
-              <h2 className={TITULO_DE_GRUPO}>Preços</h2>
-              <Button
-                variant="outline"
-                onClick={() => setImportando(true)}
-                className="h-9 px-3 font-bold text-teal-700 border-teal-200 bg-white hover:bg-teal-50 shadow-none"
-              >
-                <FileUp className="h-4 w-4" /> Importar orçamento
-              </Button>
-            </div>
-
-            <div className={`${CARTAO} hidden lg:block`}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-black uppercase tracking-wider text-slate-600">
-                      <th className="text-left px-4 py-2.5 sticky left-0 bg-slate-50 min-w-[14rem]">Item</th>
-                      <th className="text-right px-2 py-2.5 w-20 whitespace-nowrap">Qtd</th>
-                      {fornecedoresDaCotacao.map((f) => (
-                        <th key={f.id} className="text-right px-2 py-2.5 w-28 min-w-[7rem] whitespace-nowrap">
-                          {f.nome}
-                          {f.pedido_minimo ? (
-                            <span className="block text-[10px] font-semibold normal-case tracking-normal text-slate-400 tabular-nums">
-                              mín {formatarReais(f.pedido_minimo)}
-                            </span>
-                          ) : null}
-                        </th>
-                      ))}
-                      <th className="text-left px-3 py-2.5 w-52 min-w-[13rem]">Leva</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {linhas.map((linha) => {
-                      const v = vencedorDaLinha(precos, linha, ordem);
-                      const comPreco = fornecedoresDaCotacao.filter((f) => precoDe(linha, f.id) != null);
-                      return (
-                        <tr key={linha.chave} className="align-middle">
-                          <td className="px-4 py-2 sticky left-0 bg-white">
-                            {/* Tocar no nome edita como ele vai na cotação (para todos). */}
-                            <button
-                              type="button"
-                              onClick={() => setEditandoLinha(linha)}
-                              title="Editar produto, marca, unidade e quantidade"
-                              className="group text-left"
-                            >
-                              <span className="flex items-center gap-1.5 font-bold text-teal-950">
-                                {linha.nome}
-                                <Pencil className="h-3 w-3 text-slate-300 group-hover:text-teal-600 shrink-0" />
-                              </span>
-                              {linha.marca && <span className="block text-[11px] font-semibold text-slate-600">{linha.marca}</span>}
-                            </button>
-                            {ultimoDe(linha)}
-                          </td>
-                          <td className="px-2 py-2 text-right whitespace-nowrap font-bold text-slate-700 tabular-nums">
-                            {formatarQtd(linha.quantidade)} <span className="text-xs font-medium text-slate-500">{linha.unidadeCompra}</span>
-                          </td>
-                          {fornecedoresDaCotacao.map((f) => (
-                            <td key={f.id} className="px-2 py-2">
-                              <CampoPreco
-                                valor={precoDe(linha, f.id)}
-                                melhor={v?.fornecedor_id === f.id}
-                                rotulo={`Preço de ${linha.nome} na ${f.nome}`}
-                                aoSalvar={(p) => gravarPreco(linha, f.id, p)}
-                              />
-                            </td>
-                          ))}
-                          <td className="px-3 py-2">
-                            {comPreco.length === 0 ? (
-                              <span className="text-xs text-slate-400">Sem preço</span>
-                            ) : (
-                              <select
-                                value={v?.manual ? v.fornecedor_id : ""}
-                                onChange={(e) => escolher(linha, e.target.value || null)}
-                                aria-label={`Quem leva ${linha.nome}`}
-                                className={`${CAMPO} h-10 w-full px-2`}
-                              >
-                                <option value="">
-                                  {v && !v.manual ? `${nomeDe(v.fornecedor_id)} (menor)` : "Menor preço"}
-                                </option>
-                                {comPreco.map((f) => (
-                                  <option key={f.id} value={f.id}>{f.nome}</option>
-                                ))}
-                              </select>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Celular: um fornecedor por vez — é como os preços chegam no WhatsApp. */}
-            <div className="lg:hidden space-y-2">
-              <div role="tablist" aria-label="Fornecedor" className={ABAS_FILA}>
-                {fornecedoresDaCotacao.map((f) => {
-                  const ehAtivo = f.id === ativo?.id;
-                  const preenchidos = linhas.filter((l) => precoDe(l, f.id) != null).length;
-                  return (
-                    <button
-                      key={f.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={ehAtivo}
-                      onClick={() => setFornecedorAtivo(f.id)}
-                      className={`${ABA_FILA} ${ehAtivo ? ABA_ATIVA : ABA_INATIVA}`}
-                    >
-                      <span>{f.nome}</span>
-                      <span className={`tabular-nums text-xs ${ehAtivo ? "text-teal-700" : "text-slate-500"}`}>
-                        {preenchidos}/{linhas.length}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              {ativo && (
-                <div className={`${CARTAO} divide-y divide-slate-100`}>
+          {/* COMPUTADOR: uma coluna por fornecedor, com o pedido dele no pé. */}
+          <div className={`${CARTAO} hidden lg:block`}>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm border-separate border-spacing-0">
+                <thead>
+                  <tr className="text-[11px] font-black uppercase tracking-wider text-slate-600">
+                    <th className="text-left px-4 py-2.5 sticky left-0 z-10 bg-slate-50 border-b border-slate-200 min-w-[15rem]">Item</th>
+                    {fornecedoresDaCotacao.map((f) => (
+                      <th key={f.id} className="text-left px-2 py-2 bg-slate-50 border-b border-l border-slate-200 w-44 min-w-[11rem] align-top">
+                        {menuDoFornecedor(f, "flex max-w-full items-center gap-1 rounded-lg px-1.5 py-1 -mx-1.5 text-[12px] font-black uppercase tracking-wider text-slate-800 hover:bg-white")}
+                        <span className="block px-0.5 text-[10px] font-semibold normal-case tracking-normal text-slate-500 tabular-nums">
+                          {preenchidosDe(f.id)}/{linhas.length} com preço
+                        </span>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
                   {linhas.map((linha) => {
                     const v = vencedorDaLinha(precos, linha, ordem);
                     return (
-                      <div key={linha.chave} className="flex items-center gap-3 px-4 py-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setEditandoLinha(linha)}
-                          aria-label={`Editar ${linha.nome}`}
-                          className="min-w-0 flex-1 text-left"
-                        >
+                      <tr key={linha.chave} className="align-top">
+                        <td className="px-4 py-2.5 sticky left-0 z-10 bg-white border-b border-slate-100">
+                          {/* Tocar no nome edita como ele vai na cotação (para todos). */}
+                          <button type="button" onClick={() => setEditandoLinha(linha)} title="Editar produto, marca, quantidade e unidade" className="group text-left">
+                            <span className="flex items-center gap-1.5 font-bold text-teal-950">
+                              {linha.nome}
+                              <Pencil className="h-3 w-3 text-slate-300 group-hover:text-teal-600 shrink-0" />
+                            </span>
+                            <span className="block text-xs font-bold text-slate-700 tabular-nums">
+                              {formatarQtd(linha.quantidade)} {linha.unidadeCompra}
+                              {linha.marca && <span className="font-semibold text-slate-500"> · {linha.marca}</span>}
+                            </span>
+                          </button>
+                          {!v && <span className="block text-[11px] font-medium text-slate-400">sem preço</span>}
+                          {ultimoDe(linha)}
+                        </td>
+                        {fornecedoresDaCotacao.map((f) => {
+                          const p = precoDaCelula(linha, f.id);
+                          return (
+                            <td key={f.id} className={`px-2 py-2 border-b border-l border-slate-100 ${v?.fornecedor_id === f.id ? "bg-emerald-50/40" : ""}`}>
+                              <CelulaPreco
+                                linha={linha}
+                                fornecedor={f}
+                                preco={p}
+                                vencedor={v}
+                                alerta={alertaDe(linha, p)}
+                                aoSalvarPreco={(x) => gravarPreco(linha, f.id, x)}
+                                aoLevar={() => tocarLeva(linha, f.id)}
+                                aoEditarCompra={() => setEditandoCompra({ linha, fornecedor: f })}
+                              />
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="align-top">
+                    <td className="px-4 py-3 sticky left-0 z-10 bg-slate-50 border-t-2 border-slate-200">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Pedido de cada um</p>
+                      <p className="mt-1 text-xs text-slate-600">
+                        Soma só os itens que o fornecedor ganhou (círculo verde).
+                      </p>
+                      {totalGeral > 0 && (
+                        <p className="mt-2 text-sm text-slate-700">Total da cotação: <strong className="text-slate-900 tabular-nums">{formatarReais(totalGeral)}</strong></p>
+                      )}
+                    </td>
+                    {fornecedoresDaCotacao.map((f) => (
+                      <td key={f.id} className="px-2 py-3 bg-slate-50 border-t-2 border-l border-slate-200">
+                        {rodapeDe(f)}
+                      </td>
+                    ))}
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+
+          {/* CELULAR: um fornecedor por vez (é como o orçamento chega), com o pedido dele embaixo. */}
+          <div className="lg:hidden space-y-2">
+            <div role="tablist" aria-label="Fornecedor" className={ABAS_FILA}>
+              {fornecedoresDaCotacao.map((f) => {
+                const ehAtivo = f.id === ativo?.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={ehAtivo}
+                    onClick={() => setFornecedorAtivo(f.id)}
+                    className={`${ABA_FILA} ${ehAtivo ? ABA_ATIVA : ABA_INATIVA}`}
+                  >
+                    <span>{f.nome}</span>
+                    <span className={`tabular-nums text-xs ${ehAtivo ? "text-teal-700" : "text-slate-500"}`}>
+                      {preenchidosDe(f.id)}/{linhas.length}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {ativo && (
+              <>
+                <div className="flex items-center justify-between gap-2 px-1">
+                  {menuDoFornecedor(ativo, "flex min-w-0 items-center gap-1 rounded-lg px-1.5 py-1 -mx-1.5 text-sm font-black text-slate-800 hover:bg-slate-100")}
+                  {ativo.prazo_boleto && <span className="text-xs text-slate-500 shrink-0">Boleto {ativo.prazo_boleto}</span>}
+                </div>
+                <div className={`${CARTAO} divide-y divide-slate-100`}>
+                  {linhas.map((linha) => {
+                    const v = vencedorDaLinha(precos, linha, ordem);
+                    const p = precoDaCelula(linha, ativo.id);
+                    return (
+                      <div key={linha.chave} className={`grid grid-cols-[minmax(0,1fr)_10.5rem] gap-2 px-3 py-2.5 ${v?.fornecedor_id === ativo.id ? "bg-emerald-50/40" : ""}`}>
+                        <button type="button" onClick={() => setEditandoLinha(linha)} aria-label={`Editar ${linha.nome}`} className="min-w-0 text-left">
                           <p className="text-sm font-bold text-teal-950 [overflow-wrap:anywhere]">
                             {linha.nome} <Pencil className="inline h-3 w-3 -mt-0.5 text-slate-300" />
                           </p>
                           <p className="text-xs text-slate-600">
                             <span className="font-bold text-slate-800">{formatarQtd(linha.quantidade)} {linha.unidadeCompra}</span>
                             {linha.marca && <> · {linha.marca}</>}
-                            {v && v.fornecedor_id !== ativo.id && (
-                              <> · melhor: {nomeDe(v.fornecedor_id)} {formatarReais(v.preco)}</>
-                            )}
                           </p>
+                          {v && v.fornecedor_id !== ativo.id && (
+                            <p className="text-[11px] text-slate-500">Leva: {nomeDe(v.fornecedor_id)} {formatarReais(v.total)}</p>
+                          )}
+                          {!v && <p className="text-[11px] font-medium text-slate-400">sem preço</p>}
                           {ultimoDe(linha)}
                         </button>
-                        <div className="w-28 shrink-0">
-                          <CampoPreco
-                            valor={precoDe(linha, ativo.id)}
-                            melhor={v?.fornecedor_id === ativo.id}
-                            rotulo={`Preço de ${linha.nome} na ${ativo.nome}`}
-                            aoSalvar={(p) => gravarPreco(linha, ativo.id, p)}
-                          />
-                        </div>
+                        <CelulaPreco
+                          linha={linha}
+                          fornecedor={ativo}
+                          preco={p}
+                          vencedor={v}
+                          alerta={alertaDe(linha, p)}
+                          aoSalvarPreco={(x) => gravarPreco(linha, ativo.id, x)}
+                          aoLevar={() => tocarLeva(linha, ativo.id)}
+                          aoEditarCompra={() => setEditandoCompra({ linha, fornecedor: ativo })}
+                        />
                       </div>
                     );
                   })}
                 </div>
-              )}
-            </div>
-          </section>
+                {/* O pé da coluna, preso embaixo: o pedido deste fornecedor. */}
+                <div className={`${CARTAO} sticky bottom-3 z-20 p-3`}>{rodapeDe(ativo, true)}</div>
+              </>
+            )}
+          </div>
 
-          {/* PEDIDOS — o que sai da cotação, um por fornecedor. */}
-          <section className="space-y-2">
-            <h2 className={TITULO_DE_GRUPO}>
-              Pedidos{totalGeral > 0 && <span className="font-semibold text-slate-400"> · {formatarReais(totalGeral)}</span>}
-            </h2>
-            {pedidos.length === 0 ? (
-              <div className={`${CARTAO} px-4 py-8 text-center text-sm text-slate-600`}>
-                Os pedidos aparecem aqui conforme os preços entram.
-              </div>
-            ) : (
-              <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3 lg:items-start">
-                {pedidos.map((pedido) => {
-                  const falta = faltaParaMinimo(pedido);
-                  const podeTrocar = pedido.itens.some((i) => alternativasDaLinha(precos, i.linha, ordem, pedido.fornecedor.id).length > 0);
-                  return (
-                  // Abaixo do pedido mínimo: o cartão fica amarelo, diz quanto
-                  // falta e oferece passar os itens para os outros fornecedores.
-                  <div
-                    key={pedido.fornecedor.id}
-                    className={`${CARTAO} ${falta > 0 ? "border-amber-300 shadow-amber-100/60" : ""}`}
-                  >
-                    <div
-                      className={`flex items-center gap-2 pl-4 pr-2 py-2.5 border-b ${
-                        falta > 0 ? "bg-amber-50 border-amber-200" : "bg-slate-50 border-slate-200"
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-black text-slate-900 truncate">{pedido.fornecedor.nome}</p>
-                        <p className="text-[11px] font-medium text-slate-500 tabular-nums">
-                          {pedido.itens.length} {pedido.itens.length === 1 ? "item" : "itens"} ·{" "}
-                          <span className="font-bold text-slate-700">{formatarReais(pedido.total)}</span>
-                        </p>
-                      </div>
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        onClick={() => abrirWhatsapp(pedido.fornecedor, textoDoPedido(pedido))}
-                        aria-label={
-                          pedido.fornecedor.whatsapp
-                            ? `Mandar pedido para ${pedido.fornecedor.nome} no WhatsApp`
-                            : `Copiar pedido de ${pedido.fornecedor.nome}`
-                        }
-                        title={pedido.fornecedor.whatsapp ? "Abrir a conversa com o pedido escrito" : "Copiar o pedido (sem WhatsApp cadastrado)"}
-                        className="h-8 w-8 shrink-0 text-teal-700 border-teal-200 bg-white hover:bg-teal-50 shadow-none"
-                      >
-                        {pedido.fornecedor.whatsapp ? <MessageCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                      </Button>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          disabled={aplicando}
-                          render={<Button className="h-8 px-2.5 text-xs bg-teal-600 hover:bg-teal-700 font-bold text-white shadow-none" />}
-                        >
-                          <Truck className="h-3.5 w-3.5" /> Pedido feito
-                          <ChevronDown className="h-3.5 w-3.5" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-56 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg">
-                          <div className="px-2 pt-1.5 pb-1 text-[10px] font-black text-slate-500 uppercase tracking-wider">
-                            Previsão de chegada
-                          </div>
-                          {PRAZOS_AGUARDANDO.map((o) => (
-                            <DropdownMenuItem key={o.prazo} onClick={() => pedidoFeito(pedido, o.prazo)} className={`${ITEM_DO_MENU} pl-4`}>
-                              {o.rotulo}
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                    {falta > 0 && (
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 bg-amber-50/60 border-b border-amber-200">
-                        <p className="flex-1 min-w-[8rem] text-xs font-semibold text-amber-900 tabular-nums">
-                          Faltam <span className="font-black">{formatarReais(falta)}</span>
-                          <span className="font-medium text-amber-800"> (mín. {formatarReais(pedido.fornecedor.pedido_minimo)})</span>
-                        </p>
-                        {podeTrocar && (
-                          <Button
-                            variant="outline"
-                            onClick={() => passarParaOutros(pedido)}
-                            className="h-7 px-2 text-[11px] font-bold text-amber-900 border-amber-300 bg-white hover:bg-amber-100 shadow-none"
-                          >
-                            <ArrowRightLeft className="h-3 w-3" /> Passar para outros
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                    <div className="divide-y divide-slate-100">
-                      {pedido.itens.map((i) => {
-                        const outros = alternativasDaLinha(precos, i.linha, ordem, pedido.fornecedor.id);
-                        return (
-                          <div key={i.linha.chave} className="flex items-center gap-2 pl-4 pr-2 py-2 text-sm">
-                            <div className="min-w-0 flex-1">
-                              <p className="font-bold text-teal-950 [overflow-wrap:anywhere]">{i.linha.nome}</p>
-                              <p className="text-xs text-slate-600 tabular-nums">
-                                {formatarQtd(i.linha.quantidade)} {i.linha.unidadeCompra} × {formatarReais(i.preco)}{i.linha.marca ? ` · ${i.linha.marca}` : ""}
-                              </p>
-                            </div>
-                            <span className="shrink-0 font-bold text-slate-800 tabular-nums">{formatarReais(i.subtotal)}</span>
-                            {/* Trocar de fornecedor: os outros com preço, do mais barato. */}
-                            {outros.length > 0 ? (
-                              <DropdownMenu>
-                                <DropdownMenuTrigger
-                                  render={
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      aria-label={`Trocar fornecedor de ${i.linha.nome}`}
-                                      title="Trocar de fornecedor"
-                                      className="h-8 w-8 shrink-0 text-slate-400 hover:text-slate-800 hover:bg-slate-100"
-                                    />
-                                  }
-                                >
-                                  <ArrowRightLeft className="h-4 w-4" />
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-60 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg">
-                                  <div className="px-2 pt-1.5 pb-1 text-[10px] font-black text-slate-500 uppercase tracking-wider">
-                                    Levar de
-                                  </div>
-                                  {outros.map((o) => {
-                                    const dif = Math.round((o.preco - i.preco) * 100) / 100;
-                                    return (
-                                      <DropdownMenuItem
-                                        key={o.fornecedor_id}
-                                        onClick={() => escolher(i.linha, o.fornecedor_id)}
-                                        className={`${ITEM_DO_MENU} flex justify-between gap-3`}
-                                      >
-                                        <span>{nomeDe(o.fornecedor_id)}</span>
-                                        <span className="tabular-nums text-slate-500">
-                                          {formatarReais(o.preco)}
-                                          {dif !== 0 && <span className={dif > 0 ? "text-red-600" : "text-emerald-700"}> ({dif > 0 ? "+" : "−"}{formatarReais(Math.abs(dif))})</span>}
-                                        </span>
-                                      </DropdownMenuItem>
-                                    );
-                                  })}
-                                  {vencedorDaLinha(precos, i.linha, ordem)?.manual && (
-                                    <>
-                                      <div className="h-px bg-slate-100 my-1.5" />
-                                      <DropdownMenuItem onClick={() => escolher(i.linha, null)} className={ITEM_DO_MENU}>
-                                        Voltar para o menor preço
-                                      </DropdownMenuItem>
-                                    </>
-                                  )}
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            ) : (
-                              <span className="w-8 shrink-0" aria-hidden />
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  );
-                })}
-              </div>
-            )}
-            {semPreco.length > 0 && (
-              <p className="px-1 text-xs text-slate-600 [overflow-wrap:anywhere]">
-                <span className="font-bold">Sem preço ({semPreco.length}):</span> {semPreco.map((l) => l.nome).join(", ")}
-              </p>
-            )}
-          </section>
+          {semPreco.length > 0 && (
+            <p className="px-1 text-xs text-slate-600 [overflow-wrap:anywhere]">
+              <span className="font-bold">Sem preço ({semPreco.length}):</span> {semPreco.map((l) => l.nome).join(", ")}
+            </p>
+          )}
         </>
       )}
 
       <EditarLinhaCotacao linha={editandoLinha} aoFechar={() => setEditandoLinha(null)} aoSalvar={gravarLinha} />
+      <EditarCompraDoFornecedor
+        alvo={
+          editandoCompra
+            ? (() => {
+                const p = precoDaCelula(editandoCompra.linha, editandoCompra.fornecedor.id);
+                const c = compraNoFornecedor(editandoCompra.linha, p);
+                return { ...editandoCompra, quantidade: c.quantidade, unidade: c.unidade, propria: c.propria, preco: p?.preco ?? null };
+              })()
+            : null
+        }
+        aoFechar={() => setEditandoCompra(null)}
+        aoSalvar={gravarCompra}
+      />
       <ImportarOrcamento
         aberto={importando}
         fornecedores={fornecedoresDaCotacao}
