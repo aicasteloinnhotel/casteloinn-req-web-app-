@@ -605,7 +605,10 @@ export default function AjudaSobre() {
                   </p>
                   <p>
                     Para mudar como o item vai na cotação para todos (produto, marca, unidade,
-                    quantidade), toque no nome dele. O cadastro não muda.
+                    quantidade), toque no nome dele. O cadastro não muda. Na mesma janela, em{" "}
+                    <strong>Mover para</strong>, o item vai para outra cotação (os preços já
+                    digitados vão junto) ou volta para A comprar. Na Lista de Reposição, isso fica no ⋯
+                    do item ou em <strong>Mover</strong>, depois de marcar vários.
                   </p>
                   <p>
                     Orçamento que chega em foto ou PDF: no nome do fornecedor, toque em{" "}

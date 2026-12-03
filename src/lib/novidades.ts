@@ -70,6 +70,12 @@ export const VERSOES: Versao[] = [
         publico: "almoxarifado",
         texto: "Prazo do boleto no cadastro do fornecedor; ele aparece na cotação e vai no texto do pedido.",
       },
+      {
+        tipo: "novo",
+        publico: "almoxarifado",
+        texto:
+          "Mover item entre cotações: na cotação, toque no nome do item; na Lista de Reposição, use o ⋯ ou marque vários e toque em “Mover”. Os preços já digitados vão junto. Dali também dá para devolver o item para A comprar.",
+      },
     ],
   },
   {

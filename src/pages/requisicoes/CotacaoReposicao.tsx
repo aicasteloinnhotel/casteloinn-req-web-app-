@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/lib/toast";
-import { getListaReposicao, restaurarEstado } from "@/services/reposicao";
+import { getListaReposicao, restaurarEstado, tirarDaCotacao } from "@/services/reposicao";
 import {
   adicionarFornecedorNaCotacao,
   criarFornecedor,
@@ -20,6 +20,7 @@ import {
   getFornecedores,
   getLinhasEditadas,
   getUltimosPrecos,
+  moverItensDeCotacao,
   salvarCompraDoFornecedor,
   salvarLinha,
   salvarPreco,
@@ -235,6 +236,7 @@ export default function CotacaoReposicao() {
   const [erro, setErro] = useState<string | null>(null);
   const [linhasReposicao, setLinhasReposicao] = useState<ItemReposicao[]>([]);
   const [numero, setNumero] = useState(1);
+  const [outrasCotacoes, setOutrasCotacoes] = useState<{ lote: string; numero: number }[]>([]);
   const [criadaEm, setCriadaEm] = useState<string | null>(null);
   const [todos, setTodos] = useState<Fornecedor[]>([]);
   const [participantes, setParticipantes] = useState<string[]>([]);
@@ -273,6 +275,7 @@ export default function CotacaoReposicao() {
       }
       const ordem = [...inicioDeCada.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([l]) => l);
       setNumero(Math.max(1, ordem.indexOf(lote) + 1));
+      setOutrasCotacoes(ordem.map((l, i) => ({ lote: l, numero: i + 1 })).filter((c) => c.lote !== lote));
       setCriadaEm(inicioDeCada.get(lote) || null);
       setLinhasReposicao(daCotacao);
       setTodos(fornecedores);
@@ -494,19 +497,64 @@ export default function CotacaoReposicao() {
     );
   };
 
+  /** Para o "Desfazer": o estado de agora das linhas da reposição. */
+  const fotoDe = (filtro: (l: ItemReposicao) => boolean): FotoDeEstado[] =>
+    linhasReposicao.filter(filtro).map((l) => ({
+      id: l.id,
+      urgente: !!l.urgente,
+      prazo_original: l.prazo_original ?? null,
+      prazo_target_date: l.prazo_target_date ?? null,
+      cotacao_lote: l.cotacao_lote ?? null,
+      cotacao_em: l.cotacao_em ?? null,
+    }));
+
+  /**
+   * Tira um item desta cotação: para outra (ou uma nova, sem destino), com os
+   * preços dele, ou de volta para A comprar. Com "Desfazer".
+   */
+  const tirarItem = async (linha: LinhaCotacao, para: { destino?: string } | "COMPRAR") => {
+    const foto = fotoDe((l) => l.item_id === linha.item_id);
+    const sobra = linhasReposicao.filter((l) => l.item_id !== linha.item_id).length;
+    setEditandoLinha(null);
+    setAplicando(true);
+    try {
+      let mensagem: string;
+      if (para === "COMPRAR") {
+        await tirarDaCotacao([linha.item_id]);
+        mensagem = `${linha.nome}: de volta em A comprar.`;
+      } else {
+        await moverItensDeCotacao(lote, [linha.item_id], para.destino);
+        const numeroDestino = outrasCotacoes.find((c) => c.lote === para.destino)?.numero;
+        mensagem = para.destino ? `${linha.nome}: foi para a Cotação ${numeroDestino}.` : `${linha.nome}: foi para uma cotação nova.`;
+      }
+      toast.success(mensagem, {
+        duration: 10000,
+        action: {
+          label: "Desfazer",
+          onClick: async () => {
+            try {
+              await restaurarEstado(foto);
+              toast.info("Desfeito: o item voltou para esta cotação.");
+              if (sobra === 0) navigate(`/reposicao/cotacao/${lote}`);
+              carregar(false);
+            } catch (e: any) {
+              toast.error(e?.message || "Não foi possível desfazer.");
+            }
+          },
+        },
+      });
+      if (sobra === 0) navigate("/reposicao");
+      else await carregar(false);
+    } catch (e: any) {
+      toast.error(e?.message || "Não foi possível tirar o item da cotação.");
+    } finally {
+      setAplicando(false);
+    }
+  };
+
   const pedidoFeito = async (pedido: PedidoDoFornecedor, prazo: string) => {
     const ids = new Set(pedido.itens.flatMap((i) => i.linha.ids));
-    // Para o "Desfazer": o estado de agora dessas linhas.
-    const foto: FotoDeEstado[] = linhasReposicao
-      .filter((l) => ids.has(l.id))
-      .map((l) => ({
-        id: l.id,
-        urgente: !!l.urgente,
-        prazo_original: l.prazo_original ?? null,
-        prazo_target_date: l.prazo_target_date ?? null,
-        cotacao_lote: l.cotacao_lote ?? null,
-        cotacao_em: l.cotacao_em ?? null,
-      }));
+    const foto = fotoDe((l) => ids.has(l.id));
     setAplicando(true);
     try {
       await fazerPedido(
@@ -816,7 +864,7 @@ export default function CotacaoReposicao() {
                       <tr key={linha.chave} className="align-top">
                         <td className="px-4 py-2.5 sticky left-0 z-10 bg-white border-b border-slate-100">
                           {/* Tocar no nome edita como ele vai na cotação (para todos). */}
-                          <button type="button" onClick={() => setEditandoLinha(linha)} title="Editar produto, marca, quantidade e unidade" className="group text-left">
+                          <button type="button" onClick={() => setEditandoLinha(linha)} title="Editar o item, ou mover para outra cotação" className="group text-left">
                             <span className="flex items-center gap-1.5 font-bold text-teal-950">
                               {linha.nome}
                               <Pencil className="h-3 w-3 text-slate-300 group-hover:text-teal-600 shrink-0" />
@@ -948,7 +996,14 @@ export default function CotacaoReposicao() {
         </>
       )}
 
-      <EditarLinhaCotacao linha={editandoLinha} aoFechar={() => setEditandoLinha(null)} aoSalvar={gravarLinha} />
+      <EditarLinhaCotacao
+        linha={editandoLinha}
+        aoFechar={() => setEditandoLinha(null)}
+        aoSalvar={gravarLinha}
+        outrasCotacoes={outrasCotacoes}
+        aoMover={(linha, destino) => !aplicando && tirarItem(linha, { destino })}
+        aoDevolver={(linha) => !aplicando && tirarItem(linha, "COMPRAR")}
+      />
       <EditarCompraDoFornecedor
         alvo={
           editandoCompra

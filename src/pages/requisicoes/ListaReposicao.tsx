@@ -31,7 +31,7 @@ import {
   vencedorDaLinha,
   type Fornecedor,
 } from "@/lib/cotacao";
-import { getDadosDasCotacoes, getFornecedores, getLinhasEditadas, limparPedido, type DadosDaCotacao } from "@/services/cotacao";
+import { getDadosDasCotacoes, getFornecedores, getLinhasEditadas, limparPedido, moverItensDeCotacao, type DadosDaCotacao } from "@/services/cotacao";
 import { GerenciarFornecedores } from "@/components/FornecedoresDialog";
 import { ItemReposicao, Item } from "@/types";
 import { getItens, getUsuarios } from "@/services/api";
@@ -71,6 +71,7 @@ import {
   FileSpreadsheet,
   Copy,
   Undo2,
+  ArrowRightLeft,
   X
 } from "lucide-react";
 import { format } from "date-fns";
@@ -392,6 +393,48 @@ export default function ListaReposicao() {
       `${contarItens(itemIds.length)} de volta em A comprar.`,
     );
 
+  /**
+   * Leva itens para outra cotação (ou uma nova, sem destino), com os preços
+   * que já foram digitados. Itens marcados podem vir de cotações diferentes.
+   */
+  const moverParaOutraCotacao = (grupos: GroupedItem[], destino?: string) => {
+    const ids = grupos.map((g) => g.item_id);
+    const numero = cotacoesNumeradas.find((c) => c.lote === destino)?.numero;
+    return aplicar(
+      ids,
+      async () => {
+        const porOrigem = new Map<string, string[]>();
+        for (const g of grupos) {
+          if (!g.lote || g.lote === destino) continue;
+          porOrigem.set(g.lote, [...(porOrigem.get(g.lote) || []), g.item_id]);
+        }
+        let alvo = destino;
+        for (const [origem, itens] of porOrigem) alvo = await moverItensDeCotacao(origem, itens, alvo);
+      },
+      destino ? `${contarItens(ids.length)} na Cotação ${numero}.` : `${contarItens(ids.length)} numa cotação nova.`,
+    );
+  };
+
+  /** As opções do "Mover para": as outras cotações, pelo número, e uma nova. */
+  const opcoesDeCotacao = (grupos: GroupedItem[]) => {
+    const jaEstaoNela = (lote: string) => grupos.every((g) => g.lote === lote);
+    return (
+      <>
+        {cotacoesNumeradas
+          .filter((c) => !jaEstaoNela(c.lote))
+          .map((c) => (
+            <DropdownMenuItem key={c.lote} onClick={() => moverParaOutraCotacao(grupos, c.lote)} className={`${ITEM_DO_MENU} pl-4`}>
+              Cotação {c.numero}
+              <span className="ml-auto pl-2 text-[11px] font-medium text-slate-400 tabular-nums">{contarItens(c.itens)}</span>
+            </DropdownMenuItem>
+          ))}
+        <DropdownMenuItem onClick={() => moverParaOutraCotacao(grupos)} className={`${ITEM_DO_MENU} pl-4`}>
+          <Plus className="h-3.5 w-3.5 mr-1.5 text-slate-500" /> Cotação nova
+        </DropdownMenuItem>
+      </>
+    );
+  };
+
   /** Chegou: baixa na hora (item manual) ou a janela (ruptura / várias linhas). */
   const abrirChegou = (group: GroupedItem) => {
     if (group.rupturas.length > 0 || group.manual_items.length > 1) {
@@ -555,6 +598,11 @@ export default function ListaReposicao() {
   }, [displayedItems]);
 
   const lotesDeCotacao = useMemo(() => separarEmLotes(porEtapa.COTACAO), [porEtapa]);
+  /** O número de cada cotação, como aparece na tela: a mais antiga é a 1. */
+  const cotacoesNumeradas = useMemo(
+    () => [...lotesDeCotacao].reverse().map((l, i) => ({ lote: l.lote, numero: i + 1, itens: l.grupos.length })),
+    [lotesDeCotacao],
+  );
 
   // Cotação no app (AJUSTE_08): fornecedores e preços de cada cotação aberta,
   // para mostrar o melhor preço em cada item. Sem o ajuste, só não aparece.
@@ -873,6 +921,13 @@ export default function ListaReposicao() {
               {SEPARADOR_DO_MENU}
               <TituloDoMenu>Urgente</TituloDoMenu>
               <OpcoesDeUrgencia urgente={ehUrgente(group)} aoEscolher={(p) => mudarUrgencia(ids, p)} />
+            </>
+          )}
+          {etapa === "COTACAO" && (
+            <>
+              {SEPARADOR_DO_MENU}
+              <TituloDoMenu>Mover para</TituloDoMenu>
+              {opcoesDeCotacao([group])}
             </>
           )}
           {SEPARADOR_DO_MENU}
@@ -1323,17 +1378,24 @@ export default function ListaReposicao() {
                     <OpcoesDePrevisao aoEscolher={(p) => pedidoFeito(idsMarcados, p)} />
                   </DropdownMenuContent>
                 </DropdownMenu>
-                <Button
-                  variant="outline"
-                  onClick={() => voltarParaComprar(idsMarcados, "COTACAO")}
-                  disabled={aplicando}
-                  aria-label="Voltar para A comprar"
-                  title="Voltar para A comprar"
-                  className="h-8 px-2 sm:px-2.5 font-bold text-slate-700 shadow-none"
-                >
-                  <Undo2 className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Voltar</span>
-                </Button>
+                {/* Mover para outra cotação ou devolver para A comprar. */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    disabled={aplicando}
+                    render={<Button variant="outline" className="h-8 px-2.5 font-bold text-slate-700 shadow-none" />}
+                  >
+                    <ArrowRightLeft className="h-3.5 w-3.5 max-[359px]:hidden" /> Mover
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent side="top" align="end" className="w-56 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg">
+                    <TituloDoMenu>Para outra cotação</TituloDoMenu>
+                    {opcoesDeCotacao(gruposMarcados)}
+                    {SEPARADOR_DO_MENU}
+                    <DropdownMenuItem onClick={() => voltarParaComprar(idsMarcados, "COTACAO")} className={ITEM_DO_MENU}>
+                      <Undo2 className="h-3.5 w-3.5 mr-2 text-slate-500" /> Voltar para A comprar
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </>
             )}
           </div>

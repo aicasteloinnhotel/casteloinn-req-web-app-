@@ -260,6 +260,77 @@ export async function salvarLinha(
 }
 
 /**
+ * Leva itens de uma cotação para outra (ou para uma nova, sem `destino`).
+ * O que já foi feito vai junto: os preços (com a embalagem de cada fornecedor),
+ * os fornecedores que cotaram esses itens e a linha editada. Nada é apagado da
+ * cotação de origem: se o item voltar, está tudo lá. Os itens só mudam de
+ * cotação no fim, depois de tudo copiado — se falhar no meio, nada saiu do lugar.
+ * Devolve o lote de destino.
+ */
+export async function moverItensDeCotacao(origem: string, itemIds: string[], destino?: string): Promise<string> {
+  const alvo = destino || crypto.randomUUID();
+  if (itemIds.length === 0 || alvo === origem) return alvo;
+
+  // "*": as colunas do AJUSTE_12 (quantidade, unidade e embalagem) vêm quando existem.
+  const precos = await supabase.from("cotacao_precos").select("*").eq("cotacao_lote", origem).in("item_id", itemIds);
+  tratar(precos.error);
+  const copias = (precos.data || []).map(({ id: _id, cotacao_lote: _lote, ...resto }) => ({
+    ...resto,
+    cotacao_lote: alvo,
+    updated_at: new Date().toISOString(),
+  }));
+  const cotaram = [...new Set(copias.filter((p) => p.preco != null).map((p) => p.fornecedor_id as string))];
+  if (cotaram.length > 0) {
+    const r = await supabase
+      .from("cotacao_fornecedores")
+      .upsert(cotaram.map((f) => ({ cotacao_lote: alvo, fornecedor_id: f })), { onConflict: "cotacao_lote,fornecedor_id", ignoreDuplicates: true });
+    tratar(r.error);
+  }
+  if (copias.length > 0) {
+    // Na outra cotação o fornecedor pode já ter escolha à mão: a escolha não vai junto.
+    const r = await supabase
+      .from("cotacao_precos")
+      .upsert(copias.map((p) => ({ ...p, escolhido: false })), { onConflict: "cotacao_lote,item_id,unidade,fornecedor_id" });
+    tratar(r.error);
+  }
+
+  const linhas = await supabase.from("cotacao_linhas").select("*").eq("cotacao_lote", origem).in("item_id", itemIds);
+  if (!linhas.error && (linhas.data || []).length > 0) {
+    const r = await supabase.from("cotacao_linhas").upsert(
+      (linhas.data || []).map((l) => ({ ...l, cotacao_lote: alvo, updated_at: new Date().toISOString() })),
+      { onConflict: "cotacao_lote,item_id,unidade" },
+    );
+    tratar(r.error);
+  }
+
+  // Entrando numa cotação que já existe, fica com a data dela: o número e a
+  // ordem das cotações não mudam. Numa nova, a data é agora.
+  let em = new Date().toISOString();
+  if (destino) {
+    const r = await supabase
+      .from("reposicao_itens")
+      .select("cotacao_em")
+      .eq("cotacao_lote", destino)
+      .eq("resolvido", false)
+      .order("cotacao_em", { ascending: true })
+      .limit(1);
+    tratar(r.error);
+    if (r.data?.[0]?.cotacao_em) em = r.data[0].cotacao_em;
+  }
+
+  for (let i = 0; i < itemIds.length; i += 100) {
+    const r = await supabase
+      .from("reposicao_itens")
+      .update({ cotacao_lote: alvo, cotacao_em: em })
+      .in("item_id", itemIds.slice(i, i + 100))
+      .eq("cotacao_lote", origem)
+      .eq("resolvido", false);
+    tratar(r.error);
+  }
+  return alvo;
+}
+
+/**
  * Voltou de Aguardando para A comprar: o pedido foi desfeito, então tira o
  * fornecedor e o preço das linhas abertas. Antes do AJUSTE_08 não há o que tirar.
  */

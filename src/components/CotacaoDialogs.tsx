@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { FileUp, RotateCcw } from "lucide-react";
+import { FileUp, Plus, RotateCcw, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/lib/toast";
@@ -16,6 +16,9 @@ import {
 } from "@/lib/cotacao";
 
 const ROTULO = "text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1 block";
+/** Mesmo botão redondo do "incluir fornecedor" da cotação. */
+const CHIP =
+  "inline-flex items-center gap-1 h-9 px-3 rounded-full border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800";
 
 type CamposDaLinha = { nome: string | null; marca: string | null; unidade_compra: string | null; quantidade: number | null };
 
@@ -24,11 +27,17 @@ type CamposDaLinha = { nome: string | null; marca: string | null; unidade_compra
  * Vale para todos os fornecedores desta cotação. O cadastro não muda.
  */
 export function EditarLinhaCotacao({
-  linha, aoFechar, aoSalvar,
+  linha, aoFechar, aoSalvar, outrasCotacoes = [], aoMover, aoDevolver,
 }: {
   linha: LinhaCotacao | null;
   aoFechar: () => void;
   aoSalvar: (linha: LinhaCotacao, campos: CamposDaLinha | null) => void;
+  /** As outras cotações abertas, pelo número que aparece na tela. */
+  outrasCotacoes?: { lote: string; numero: number }[];
+  /** Leva o item para outra cotação; sem destino, para uma nova. */
+  aoMover?: (linha: LinhaCotacao, destino?: string) => void;
+  /** Tira o item da cotação: volta para A comprar. */
+  aoDevolver?: (linha: LinhaCotacao) => void;
 }) {
   const [nome, setNome] = useState("");
   const [marca, setMarca] = useState("");
@@ -128,6 +137,26 @@ export function EditarLinhaCotacao({
               <Button variant="outline" onClick={aoFechar} className={`h-10 font-bold ${linha.editada ? "" : "ml-auto"}`}>Cancelar</Button>
               <Button onClick={salvar} className="h-10 px-4 bg-teal-600 hover:bg-teal-700 text-white font-bold">Salvar</Button>
             </div>
+            {/* Tirar só este item da cotação: para outra (os preços vão junto) ou de volta para A comprar. */}
+            {aoMover && aoDevolver && (
+              <div className="border-t border-slate-100 pt-3 space-y-2">
+                <p className={ROTULO}>Mover para</p>
+                <div className="flex flex-wrap gap-2">
+                  {outrasCotacoes.map((c) => (
+                    <button key={c.lote} type="button" onClick={() => aoMover(linha, c.lote)} className={CHIP}>
+                      Cotação {c.numero}
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => aoMover(linha)} className={CHIP}>
+                    <Plus className="h-3.5 w-3.5" /> Cotação nova
+                  </button>
+                  <button type="button" onClick={() => aoDevolver(linha)} className={CHIP}>
+                    <Undo2 className="h-3.5 w-3.5" /> A comprar
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-500">Os preços já digitados vão junto para a outra cotação.</p>
+              </div>
+            )}
           </div>
         )}
       </DialogContent>
