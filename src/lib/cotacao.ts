@@ -408,6 +408,157 @@ export function textoDoPedido(pedido: PedidoDoFornecedor): string {
 }
 
 // ---------------------------------------------------------------------------
+//  PEDIDO FEITO: o fornecedor sai da cotação
+// ---------------------------------------------------------------------------
+
+/** Linha da reposição que já virou pedido (vem da Lista de Reposição). */
+export interface LinhaPedida {
+  item_id: string;
+  fornecedor_id?: string | null;
+  preco_unitario?: number | null;
+  cotacao_lote?: string | null;
+  quantidade?: number | null;
+  quantidade_compra?: number | null;
+}
+
+const mesmoPreco = (a: number | null | undefined, b: number | null | undefined) =>
+  a != null && b != null && Math.abs(Number(a) - Number(b)) < 0.005;
+
+/**
+ * Fornecedores que já tiveram pedido feito NESTA cotação: saem das colunas e
+ * não disputam mais os itens que sobraram. Vale o que foi gravado (fechado =
+ * sim/não, AJUSTE_13). Sem gravação (pedido feito antes do ajuste), o app
+ * reconhece: tem item pedido a ele, fora da cotação, pelo MESMO preço que ele
+ * deu aqui.
+ */
+export function fornecedoresComPedido(
+  fornecedorIds: string[],
+  precos: PrecoCotado[],
+  pedidas: LinhaPedida[],
+  gravados: Record<string, boolean | null | undefined> = {},
+): Set<string> {
+  const r = new Set<string>();
+  for (const f of fornecedorIds) {
+    const g = gravados[f];
+    if (g === true) { r.add(f); continue; }
+    if (g === false) continue;
+    const dele = precos.filter((p) => p.fornecedor_id === f && p.preco != null);
+    const pediu = pedidas.some(
+      (l) => l.fornecedor_id === f && !l.cotacao_lote && dele.some((p) => p.item_id === l.item_id && mesmoPreco(p.preco, l.preco_unitario)),
+    );
+    if (pediu) r.add(f);
+  }
+  return r;
+}
+
+/** O que foi pedido a um fornecedor a partir desta cotação: itens e valor. */
+export function resumoDoPedidoFeito(
+  fornecedorId: string,
+  precos: PrecoCotado[],
+  pedidas: LinhaPedida[],
+): { itens: number; total: number } {
+  const dele = precos.filter((p) => p.fornecedor_id === fornecedorId && p.preco != null);
+  const linhas = pedidas.filter(
+    (l) => l.fornecedor_id === fornecedorId && !l.cotacao_lote && dele.some((p) => p.item_id === l.item_id && mesmoPreco(p.preco, l.preco_unitario)),
+  );
+  const total = linhas.reduce((s, l) => {
+    const qtd = l.quantidade_compra != null ? Number(l.quantidade_compra) : Number(l.quantidade) || 0;
+    return s + (Number(l.preco_unitario) || 0) * qtd;
+  }, 0);
+  return { itens: new Set(linhas.map((l) => l.item_id)).size, total: Math.round(total * 100) / 100 };
+}
+
+// ---------------------------------------------------------------------------
+//  CONFERÊNCIA COM O CLAUDE: todos os preços de uma vez
+// ---------------------------------------------------------------------------
+
+/** Número no bloco: vírgula nos centavos, sem R$ e sem milhar ("1587,33"). */
+const numeroDoBloco = (n: number | null | undefined) => (n == null ? "" : n.toFixed(2).replace(".", ","));
+
+const campoDoBloco = (t: string | null | undefined) => (t || "").replace(/[;\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * Tudo o que foi lançado na cotação, para o Claude conferir antes de fechar:
+ * uma linha por item e fornecedor, mais os itens sem nenhum preço. "Leva"
+ * marca quem está ganhando; "Última compra" ajuda a ver preço fora do normal.
+ */
+export function textoParaConferencia(
+  linhas: LinhaCotacao[],
+  precos: PrecoCotado[],
+  fornecedores: Fornecedor[],
+  extras: {
+    ultimas?: Record<string, { preco: number; unidade?: string | null }>;
+    pedidosFeitos?: { nome: string; itens: number; total: number }[];
+  } = {},
+): string {
+  const ordem = fornecedores.map((f) => f.id);
+  const { pedidos } = pedidosPorFornecedor(linhas, precos, fornecedores);
+  const ultima = (itemId: string) => {
+    const u = extras.ultimas?.[itemId];
+    return u ? `${numeroDoBloco(u.preco)}${u.unidade ? "/" + u.unidade : ""}` : "";
+  };
+  const corpo: string[] = [];
+  for (const linha of linhas) {
+    const v = vencedorDaLinha(precos, linha, ordem);
+    let teve = false;
+    for (const f of fornecedores) {
+      const p = precos.find((x) => x.item_id === linha.item_id && x.unidade === linha.unidade && x.fornecedor_id === f.id);
+      if (!p || p.preco == null) continue;
+      teve = true;
+      const c = compraNoFornecedor(linha, p);
+      corpo.push(
+        [
+          campoDoBloco(f.nome),
+          campoDoBloco(descricaoDaLinha(linha)),
+          formatarQtd(linha.quantidade),
+          linha.unidadeCompra,
+          formatarQtd(c.quantidade),
+          c.unidade,
+          numeroDoBloco(p.preco),
+          campoDoBloco(p.embalagem),
+          numeroDoBloco(totalNoFornecedor(linha, p)),
+          v?.fornecedor_id === f.id ? "SIM" : "",
+          ultima(linha.item_id),
+        ].join(";"),
+      );
+    }
+    if (!teve) {
+      corpo.push(["", campoDoBloco(descricaoDaLinha(linha)), formatarQtd(linha.quantidade), linha.unidadeCompra, "", "", "SEM COTAÇÃO", "", "", "", ultima(linha.item_id)].join(";"));
+    }
+  }
+  const resumo = fornecedores.map((f) => {
+    const ped = pedidos.find((p) => p.fornecedor.id === f.id);
+    const minimo = Number(f.pedido_minimo) || 0;
+    const partes = [
+      ped ? `ganha ${ped.itens.length} ${ped.itens.length === 1 ? "item" : "itens"}, ${formatarReais(ped.total)}` : "não ganha nenhum item",
+      minimo > 0 ? `mínimo ${formatarReais(minimo)}${ped && ped.total >= minimo ? " (atingido)" : " (não atingido)"}` : "",
+      f.prazo_boleto?.trim() ? `boleto ${f.prazo_boleto.trim()}` : "",
+    ].filter(Boolean);
+    return `- ${f.nome}: ${partes.join("; ")}`;
+  });
+  return [
+    "Confira esta cotação antes de eu fechar os pedidos. Responda em tópicos curtos,",
+    "só com o que precisa de atenção:",
+    "- preço fora do normal (compare entre fornecedores e com a última compra);",
+    "- quantidade pedida que não cobre o que eu preciso, ou que passa muito;",
+    "- embalagem estranha ou que não bate com o produto;",
+    "- item sem cotação;",
+    "- fornecedor com preço muito acima dos outros;",
+    "- se quem leva cada item (coluna Leva) faz sentido.",
+    "Se estiver tudo certo, diga só isso.",
+    "",
+    "Fornecedor;Produto;Qtd precisa;Unid;Qtd pedida;Unid fornecedor;Preço;Embalagem;Total;Leva;Última compra",
+    ...corpo,
+    "",
+    "Pedido de cada fornecedor (só o que ele ganha):",
+    ...resumo,
+    ...(extras.pedidosFeitos?.length
+      ? ["", "Pedidos já feitos nesta cotação (fora da conferência):", ...extras.pedidosFeitos.map((p) => `- ${p.nome}: ${p.itens} ${p.itens === 1 ? "item" : "itens"}, ${formatarReais(p.total)}`)]
+      : []),
+  ].join("\n");
+}
+
+// ---------------------------------------------------------------------------
 //  IMPORTAR O ORÇAMENTO DO FORNECEDOR (.csv)
 // ---------------------------------------------------------------------------
 

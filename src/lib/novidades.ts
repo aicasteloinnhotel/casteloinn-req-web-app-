@@ -43,6 +43,43 @@ export const ROTULO_TIPO: Record<TipoMudanca, string> = {
 
 export const VERSOES: Versao[] = [
   {
+    versao: "1.16",
+    data: "04/12/2026",
+    titulo: "Cotação mais direta e padrão do churrasco",
+    mudancas: [
+      {
+        tipo: "correcao",
+        publico: "almoxarifado",
+        texto:
+          "Pedido feito tira o fornecedor da cotação: ele sai das colunas, não disputa mais o que sobrou e aparece no topo como “Pedido feito”, com itens e valor. Dá para voltar a cotar com ele.",
+      },
+      {
+        tipo: "melhoria",
+        publico: "almoxarifado",
+        texto:
+          "Um botão só para o pedido: “Fazer pedido” mostra o que vai, abre o WhatsApp e, ao escolher quando chega, deixa o pedido feito.",
+      },
+      {
+        tipo: "novo",
+        publico: "almoxarifado",
+        texto:
+          "“Copiar para o Claude (conferência)”, no ⋯ da cotação: todos os preços de uma vez, para uma última conferência antes de fechar. Itens sem preço podem ir para uma cotação nova ou voltar para A comprar num toque.",
+      },
+      {
+        tipo: "melhoria",
+        publico: "almoxarifado",
+        texto:
+          "Lista de Reposição: cada cotação mostra onde está (itens com preço, fornecedores, pedidos feitos) com os itens recolhidos; o pedido que chegou inteiro tem “Chegou tudo”; a previsão mostra a data; e item novo pode entrar numa cotação já aberta.",
+      },
+      {
+        tipo: "novo",
+        publico: "almoxarifado",
+        texto:
+          "Padrão do churrasco: monte a ficha como quer que ela comece (tire e inclua itens, troque grupo e unidade) e toque em “Salvar padrão”. Os próximos churrascos já abrem assim.",
+      },
+    ],
+  },
+  {
     versao: "1.15",
     data: "03/12/2026",
     titulo: "Cotação por fornecedor",

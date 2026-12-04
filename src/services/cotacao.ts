@@ -89,21 +89,29 @@ export interface DadosDaCotacao {
   /** Fornecedores da cotação, na ordem em que entraram. */
   fornecedorIds: string[];
   precos: PrecoCotado[];
+  /** Pedido feito gravado (AJUSTE_13): true fechado, false reaberto, ausente = o app reconhece. */
+  fechados: Record<string, boolean | null>;
 }
 
 /** Fornecedores e preços de várias cotações de uma vez (a lista mostra o melhor preço). */
 export async function getDadosDasCotacoes(lotes: string[]): Promise<Record<string, DadosDaCotacao>> {
   const r: Record<string, DadosDaCotacao> = {};
   if (lotes.length === 0) return r;
-  for (const l of lotes) r[l] = { fornecedorIds: [], precos: [] };
+  for (const l of lotes) r[l] = { fornecedorIds: [], precos: [], fechados: {} };
   const [part, precos] = await Promise.all([
-    supabase.from("cotacao_fornecedores").select("cotacao_lote, fornecedor_id, created_at").in("cotacao_lote", lotes).order("created_at"),
+    // "*": o "pedido feito" (AJUSTE_13) vem quando existe.
+    supabase.from("cotacao_fornecedores").select("*").in("cotacao_lote", lotes).order("created_at"),
     // "*": a quantidade e a unidade do fornecedor (AJUSTE_12) vêm quando existem.
     supabase.from("cotacao_precos").select("*").in("cotacao_lote", lotes),
   ]);
   tratar(part.error);
   tratar(precos.error);
-  for (const p of part.data || []) r[p.cotacao_lote]?.fornecedorIds.push(p.fornecedor_id);
+  for (const p of part.data || []) {
+    const d = r[p.cotacao_lote];
+    if (!d) continue;
+    d.fornecedorIds.push(p.fornecedor_id);
+    if (p.fechado === true || p.fechado === false) d.fechados[p.fornecedor_id] = p.fechado;
+  }
   for (const p of precos.data || []) {
     r[p.cotacao_lote]?.precos.push({
       item_id: p.item_id,
@@ -123,6 +131,27 @@ export async function adicionarFornecedorNaCotacao(lote: string, fornecedorId: s
   const { error } = await supabase
     .from("cotacao_fornecedores")
     .upsert([{ cotacao_lote: lote, fornecedor_id: fornecedorId }], { onConflict: "cotacao_lote,fornecedor_id", ignoreDuplicates: true });
+  tratar(error);
+}
+
+export const SEM_AJUSTE_13 = "Falta rodar o AJUSTE_13 no Supabase para reabrir o fornecedor na cotação.";
+
+/**
+ * Pedido feito (fechado = true): o fornecedor sai das colunas desta cotação.
+ * false = reaberto à mão. Antes do AJUSTE_13 a coluna não existe: fechar é
+ * ignorado (o app reconhece o pedido sozinho); reabrir avisa que falta o ajuste.
+ */
+export async function marcarPedidoNaCotacao(lote: string, fornecedorId: string, fechado: boolean) {
+  const { error } = await supabase
+    .from("cotacao_fornecedores")
+    .upsert(
+      [{ cotacao_lote: lote, fornecedor_id: fornecedorId, fechado, pedido_em: fechado ? new Date().toISOString() : null }],
+      { onConflict: "cotacao_lote,fornecedor_id" },
+    );
+  if (error && ["PGRST204", "42703"].includes(error.code || "")) {
+    if (fechado) return;
+    throw new Error(SEM_AJUSTE_13);
+  }
   tratar(error);
 }
 

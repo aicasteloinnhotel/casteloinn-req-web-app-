@@ -1,5 +1,6 @@
 import { supabase, hasSupabaseKeys } from "@/lib/supabase";
 import { formatItemName } from "@/lib/utils";
+import { lerPadrao, type ItemDoPadrao } from "@/lib/churrasco";
 import { Item, Usuario, Requisicao, RequisicaoItem, Historico, BloqueioRequisicoes, Devolucao, Churrasco } from "@/types";
 
 // ====================================== //
@@ -262,6 +263,32 @@ export const churrascoDisponivel = async (): Promise<boolean> => {
   if (!hasSupabaseKeys) return false;
   const { error } = await supabase.from("churrascos").select("requisicao_id").limit(1);
   return !error;
+};
+
+/**
+ * O padrão da ficha gravado pelo app (AJUSTE_13). null = ainda não gravado (ou
+ * o ajuste não foi rodado): a tela usa o padrão de antes, que vem no app.
+ */
+export const getPadraoChurrasco = async (): Promise<ItemDoPadrao[] | null> => {
+  if (!hasSupabaseKeys) return null;
+  const { data, error } = await supabase.from("churrasco_padrao").select("itens").eq("id", "PADRAO").maybeSingle();
+  if (error || !data) return null;
+  const itens = lerPadrao(data.itens);
+  return itens.length > 0 ? itens : null;
+};
+
+/** Grava o padrão da ficha (uma linha só, sempre a mesma). */
+export const salvarPadraoChurrasco = async (itens: ItemDoPadrao[], usuarioId: string) => {
+  if (itens.length === 0) throw new Error("O padrão precisa ter pelo menos um item.");
+  const { error } = await supabase
+    .from("churrasco_padrao")
+    .upsert([{ id: "PADRAO", itens, atualizado_em: new Date().toISOString(), atualizado_por: usuarioId }], { onConflict: "id" });
+  if (error) {
+    if (["42P01", "PGRST205", "PGRST204", "42703"].includes(error.code || "")) {
+      throw new Error("Falta rodar o AJUSTE_13 no Supabase para salvar o padrão do churrasco.");
+    }
+    throw new Error(error.message);
+  }
 };
 
 export const getChurrasco = async (requisicaoId: string): Promise<Churrasco | null> => {

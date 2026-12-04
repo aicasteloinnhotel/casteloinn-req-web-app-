@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { format } from "date-fns";
 import {
-  AlertTriangle, ArrowLeft, ArrowRightLeft, Check, ChevronDown, Copy, FileUp, MessageCircle, Pencil, Plus, Sparkles, Truck, X,
+  AlertTriangle, ArrowLeft, ArrowRightLeft, Check, CheckCircle2, ChevronDown, Copy, FileUp, MessageCircle, MoreHorizontal, Pencil, Plus,
+  RotateCcw, Sparkles, Truck, Undo2, X,
 } from "lucide-react";
 import { EditarFornecedor } from "@/components/FornecedoresDialog";
-import { EditarCompraDoFornecedor, EditarLinhaCotacao, ImportarOrcamento, type ItemImportado } from "@/components/CotacaoDialogs";
+import { EditarCompraDoFornecedor, EditarLinhaCotacao, FazerPedido, ImportarOrcamento, type ItemImportado } from "@/components/CotacaoDialogs";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,6 +21,7 @@ import {
   getFornecedores,
   getLinhasEditadas,
   getUltimosPrecos,
+  marcarPedidoNaCotacao,
   moverItensDeCotacao,
   salvarCompraDoFornecedor,
   salvarLinha,
@@ -32,6 +34,10 @@ import {
   compraNoFornecedor,
   faltaParaMinimo,
   formatarReais,
+  fornecedoresComPedido,
+  resumoDoPedidoFeito,
+  textoParaConferencia,
+  type LinhaPedida,
   lerPreco,
   linkWhatsapp,
   montarLinhas,
@@ -252,6 +258,10 @@ export default function CotacaoReposicao() {
   const [editandoLinha, setEditandoLinha] = useState<LinhaCotacao | null>(null);
   const [editandoCompra, setEditandoCompra] = useState<{ linha: LinhaCotacao; fornecedor: Fornecedor } | null>(null);
   const [importando, setImportando] = useState(false);
+  // Pedido feito: o que foi gravado na cotação e as linhas que já viraram pedido.
+  const [fechadosGravados, setFechadosGravados] = useState<Record<string, boolean | null>>({});
+  const [pedidas, setPedidas] = useState<LinhaPedida[]>([]);
+  const [fazendoPedido, setFazendoPedido] = useState<PedidoDoFornecedor | null>(null);
 
   const carregar = useCallback(async (mostrar = true) => {
     if (mostrar) setCarregando(true);
@@ -281,6 +291,19 @@ export default function CotacaoReposicao() {
       setTodos(fornecedores);
       setParticipantes(dados[lote]?.fornecedorIds || []);
       setPrecos(dados[lote]?.precos || []);
+      setFechadosGravados(dados[lote]?.fechados || {});
+      setPedidas(
+        lista
+          .filter((l) => l.fornecedor_id && !l.cotacao_lote)
+          .map((l) => ({
+            item_id: l.item_id,
+            fornecedor_id: l.fornecedor_id,
+            preco_unitario: l.preco_unitario ?? null,
+            cotacao_lote: l.cotacao_lote ?? null,
+            quantidade: l.quantidade,
+            quantidade_compra: l.quantidade_compra ?? null,
+          })),
+      );
       setErro(null);
       const ids = [...new Set(daCotacao.map((l) => l.item_id))];
       getUltimosPrecos(ids).then(setUltimos).catch(() => setUltimos({}));
@@ -296,9 +319,19 @@ export default function CotacaoReposicao() {
   }, [carregar]);
 
   const linhas = useMemo(() => montarLinhas(linhasReposicao, edicoes), [linhasReposicao, edicoes]);
-  const fornecedoresDaCotacao = useMemo(
+  // Quem já teve pedido feito sai das colunas e não disputa o que sobrou.
+  const comPedido = useMemo(
+    () => fornecedoresComPedido(participantes, precos, pedidas, fechadosGravados),
+    [participantes, precos, pedidas, fechadosGravados],
+  );
+  const todosDaCotacao = useMemo(
     () => participantes.map((id) => todos.find((f) => f.id === id)).filter((f): f is Fornecedor => !!f),
     [participantes, todos],
+  );
+  const fornecedoresDaCotacao = useMemo(() => todosDaCotacao.filter((f) => !comPedido.has(f.id)), [todosDaCotacao, comPedido]);
+  const pedidosFeitos = useMemo(
+    () => todosDaCotacao.filter((f) => comPedido.has(f.id)).map((f) => ({ fornecedor: f, ...resumoDoPedidoFeito(f.id, precos, pedidas) })),
+    [todosDaCotacao, comPedido, precos, pedidas],
   );
   const ordem = fornecedoresDaCotacao.map((f) => f.id);
   const foraDaCotacao = todos.filter((f) => f.ativo !== false && !participantes.includes(f.id));
@@ -512,20 +545,23 @@ export default function CotacaoReposicao() {
    * Tira um item desta cotação: para outra (ou uma nova, sem destino), com os
    * preços dele, ou de volta para A comprar. Com "Desfazer".
    */
-  const tirarItem = async (linha: LinhaCotacao, para: { destino?: string } | "COMPRAR") => {
-    const foto = fotoDe((l) => l.item_id === linha.item_id);
-    const sobra = linhasReposicao.filter((l) => l.item_id !== linha.item_id).length;
+  const tirarItens = async (alvos: LinhaCotacao[], para: { destino?: string } | "COMPRAR") => {
+    const itemIds = [...new Set(alvos.map((l) => l.item_id))];
+    if (itemIds.length === 0) return;
+    const foto = fotoDe((l) => itemIds.includes(l.item_id));
+    const sobra = linhasReposicao.filter((l) => !itemIds.includes(l.item_id)).length;
+    const quem = alvos.length === 1 ? alvos[0].nome : `${alvos.length} itens`;
     setEditandoLinha(null);
     setAplicando(true);
     try {
       let mensagem: string;
       if (para === "COMPRAR") {
-        await tirarDaCotacao([linha.item_id]);
-        mensagem = `${linha.nome}: de volta em A comprar.`;
+        await tirarDaCotacao(itemIds);
+        mensagem = `${quem}: de volta em A comprar.`;
       } else {
-        await moverItensDeCotacao(lote, [linha.item_id], para.destino);
+        await moverItensDeCotacao(lote, itemIds, para.destino);
         const numeroDestino = outrasCotacoes.find((c) => c.lote === para.destino)?.numero;
-        mensagem = para.destino ? `${linha.nome}: foi para a Cotação ${numeroDestino}.` : `${linha.nome}: foi para uma cotação nova.`;
+        mensagem = para.destino ? `${quem}: foi para a Cotação ${numeroDestino}.` : `${quem}: foi para uma cotação nova.`;
       }
       toast.success(mensagem, {
         duration: 10000,
@@ -534,7 +570,7 @@ export default function CotacaoReposicao() {
           onClick: async () => {
             try {
               await restaurarEstado(foto);
-              toast.info("Desfeito: o item voltou para esta cotação.");
+              toast.info("Desfeito: voltou para esta cotação.");
               if (sobra === 0) navigate(`/reposicao/cotacao/${lote}`);
               carregar(false);
             } catch (e: any) {
@@ -570,14 +606,21 @@ export default function CotacaoReposicao() {
         pedido.fornecedor.id,
         prazo,
       );
+      // O fornecedor sai da cotação: não disputa mais o que sobrou.
+      const fid = pedido.fornecedor.id;
+      await marcarPedidoNaCotacao(lote, fid, true).catch(() => {});
+      setFechadosGravados((g) => ({ ...g, [fid]: true }));
+      setFazendoPedido(null);
       const sobra = linhasReposicao.filter((l) => !ids.has(l.id)).length;
-      toast.success(`Pedido ${pedido.fornecedor.nome}: ${pedido.itens.length} ${pedido.itens.length === 1 ? "item" : "itens"} em Aguardando entrega.`, {
+      toast.success(`Pedido ${pedido.fornecedor.nome} feito: ${pedido.itens.length} ${pedido.itens.length === 1 ? "item" : "itens"} em Aguardando entrega.`, {
         duration: 10000,
         action: {
           label: "Desfazer",
           onClick: async () => {
             try {
               await restaurarEstado(foto);
+              await marcarPedidoNaCotacao(lote, fid, false).catch(() => {});
+              setFechadosGravados((g) => ({ ...g, [fid]: false }));
               toast.info("Desfeito: os itens voltaram para a cotação.");
               if (sobra === 0) navigate(`/reposicao/cotacao/${lote}`);
               carregar(false);
@@ -595,6 +638,28 @@ export default function CotacaoReposicao() {
       setAplicando(false);
     }
   };
+
+  /** Fornecedor com pedido feito volta a disputar os itens que sobraram. */
+  const reabrirFornecedor = async (f: Fornecedor) => {
+    try {
+      await marcarPedidoNaCotacao(lote, f.id, false);
+      setFechadosGravados((g) => ({ ...g, [f.id]: false }));
+      setFornecedorAtivo(f.id);
+      toast.success(`${f.nome} voltou para a cotação.`);
+    } catch (e: any) {
+      toast.error(e?.message || "Não foi possível reabrir o fornecedor.");
+    }
+  };
+
+  /** Tudo o que foi lançado, para o Claude conferir antes de fechar. */
+  const copiarConferencia = () =>
+    copiar(
+      textoParaConferencia(linhas, precos, fornecedoresDaCotacao, {
+        ultimas: ultimos,
+        pedidosFeitos: pedidosFeitos.map((p) => ({ nome: p.fornecedor.nome, itens: p.itens, total: p.total })),
+      }),
+      "Copiado. Cole no Claude para conferir a cotação.",
+    );
 
   // ---------- telas ----------
 
@@ -745,37 +810,15 @@ export default function CotacaoReposicao() {
             </div>
           </>
         )}
-        <div className={compacto ? "flex gap-2" : "space-y-2"}>
+        {/* Um botão só: a janela do pedido manda ao fornecedor e marca como feito. */}
         <Button
-          onClick={() => pedido && abrirWhatsapp(f, textoDoPedido(pedido))}
-          disabled={!liberado}
-          title={motivo || (f.whatsapp ? "Abrir a conversa com o pedido escrito" : "Copiar o pedido (sem WhatsApp cadastrado)")}
-          className={`${compacto ? "flex-1 min-w-0" : "w-full"} h-10 font-bold shadow-none bg-teal-600 hover:bg-teal-700 text-white disabled:bg-slate-200 disabled:text-slate-500 disabled:opacity-100`}
+          onClick={() => pedido && setFazendoPedido(pedido)}
+          disabled={!liberado || aplicando}
+          title={motivo || "Conferir, mandar ao fornecedor e marcar como feito"}
+          className="w-full h-10 font-bold shadow-none bg-teal-600 hover:bg-teal-700 text-white disabled:bg-slate-200 disabled:text-slate-500 disabled:opacity-100"
         >
-          {f.whatsapp ? <MessageCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-          Enviar pedido
+          <Truck className="h-4 w-4" /> Fazer pedido
         </Button>
-        {pedido && (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              disabled={aplicando}
-              render={<Button variant="outline" className={`${compacto ? "shrink-0 h-10 px-3" : "w-full h-9"} text-xs font-bold text-teal-800 border-teal-200 bg-white hover:bg-teal-50 shadow-none`} />}
-            >
-              <Truck className="h-3.5 w-3.5" /> Pedido feito <ChevronDown className="h-3.5 w-3.5" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg">
-              <div className="px-2 pt-1.5 pb-1 text-[10px] font-black text-slate-500 uppercase tracking-wider">
-                Previsão de chegada
-              </div>
-              {PRAZOS_AGUARDANDO.map((o) => (
-                <DropdownMenuItem key={o.prazo} onClick={() => pedidoFeito(pedido, o.prazo)} className={`${ITEM_DO_MENU} pl-4`}>
-                  {o.rotulo}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-        </div>
         {podeTrocar && (
           <button
             type="button"
@@ -811,30 +854,106 @@ export default function CotacaoReposicao() {
             {totalGeral > 0 && <> · total <strong className="text-slate-700">{formatarReais(totalGeral)}</strong></>}
           </p>
         </div>
-        {fornecedoresDaCotacao.length > 0 && (
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setImportando(true)}
-              className="h-10 px-3 font-bold text-teal-700 border-teal-200 bg-white hover:bg-teal-50 shadow-none"
+        <div className="flex items-center gap-2">
+          {fornecedoresDaCotacao.length > 0 && (
+            <>
+              <Button
+                variant="outline"
+                onClick={() => setImportando(true)}
+                className="h-10 px-3 font-bold text-teal-700 border-teal-200 bg-white hover:bg-teal-50 shadow-none"
+              >
+                <FileUp className="h-4 w-4" /> Importar<span className="max-[380px]:hidden"> orçamento</span>
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => setIncluindo(true)}
+                className="h-10 px-3 font-bold text-teal-700 border-dashed border-teal-300 bg-white hover:bg-teal-50 shadow-none"
+              >
+                <Plus className="h-4 w-4" /> Fornecedor
+              </Button>
+            </>
+          )}
+          {/* O que vale para a cotação inteira, fora do caminho principal. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button variant="outline" size="icon" aria-label="Mais opções da cotação" className="h-10 w-10 shrink-0 text-slate-600 bg-white shadow-none" />
+              }
             >
-              <FileUp className="h-4 w-4" /> Importar orçamento
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => setIncluindo(true)}
-              className="h-10 px-3 font-bold text-teal-700 border-dashed border-teal-300 bg-white hover:bg-teal-50 shadow-none"
-            >
-              <Plus className="h-4 w-4" /> Fornecedor
-            </Button>
-          </div>
-        )}
+              <MoreHorizontal className="h-4 w-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg">
+              <DropdownMenuItem onClick={copiarConferencia} disabled={fornecedoresDaCotacao.length === 0} className={ITEM_DO_MENU}>
+                <Sparkles className="h-3.5 w-3.5 mr-2 text-slate-500" /> Copiar para o Claude (conferência)
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => copiar(textoParaPedirPreco(linhas), "Lista copiada: cole no WhatsApp dos fornecedores.")}
+                className={ITEM_DO_MENU}
+              >
+                <Copy className="h-3.5 w-3.5 mr-2 text-slate-500" /> Copiar a lista para pedir preço
+              </DropdownMenuItem>
+              <div className="h-px bg-slate-100 my-1.5" />
+              <DropdownMenuItem onClick={() => tirarItens(linhas, { destino: undefined })} disabled={aplicando} className={ITEM_DO_MENU}>
+                <ArrowRightLeft className="h-3.5 w-3.5 mr-2 text-slate-500" /> Mover todos para uma cotação nova
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => tirarItens(linhas, "COMPRAR")} disabled={aplicando} className={ITEM_DO_MENU}>
+                <Undo2 className="h-3.5 w-3.5 mr-2 text-slate-500" /> Voltar todos para A comprar
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
+
+      {/* Pedidos já feitos nesta cotação: fora das colunas, com o resumo. */}
+      {pedidosFeitos.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={TITULO_DE_GRUPO}>Pedido feito</span>
+          {pedidosFeitos.map(({ fornecedor: f, itens, total }) => (
+            <DropdownMenu key={f.id}>
+              <DropdownMenuTrigger
+                render={
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 h-8 pl-2 pr-2.5 rounded-full border border-emerald-200 bg-emerald-50 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                  />
+                }
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" /> {f.nome}
+                {itens > 0 && (
+                  <span className="font-semibold text-emerald-700 tabular-nums">
+                    · {itens} {itens === 1 ? "item" : "itens"} · {formatarReais(total)}
+                  </span>
+                )}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-64 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg">
+                <p className="px-2 py-1.5 text-[11px] text-slate-500">
+                  Os itens do pedido estão em Aguardando entrega, na Lista de Reposição.
+                </p>
+                <DropdownMenuItem onClick={() => reabrirFornecedor(f)} className={ITEM_DO_MENU}>
+                  <RotateCcw className="h-3.5 w-3.5 mr-2 text-slate-500" /> Voltar a cotar com {f.nome}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ))}
+        </div>
+      )}
 
       {fornecedoresDaCotacao.length === 0 ? (
         // Cotação nova: os fornecedores cadastrados à mão, um toque para incluir.
         <div className={`${CARTAO} px-4 py-8 text-center space-y-3`}>
-          <p className="text-sm font-semibold text-slate-700">Quem vai cotar?</p>
+          <p className="text-sm font-semibold text-slate-700">
+            {pedidosFeitos.length > 0 ? `Sobraram ${linhas.length} ${linhas.length === 1 ? "item" : "itens"}. Quem vai cotar?` : "Quem vai cotar?"}
+          </p>
+          {pedidosFeitos.length > 0 && (
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="outline" onClick={() => tirarItens(linhas, { destino: undefined })} disabled={aplicando} className="h-9 px-3 text-xs font-bold text-slate-700 shadow-none">
+                <ArrowRightLeft className="h-3.5 w-3.5" /> Mover para uma cotação nova
+              </Button>
+              <Button variant="outline" onClick={() => tirarItens(linhas, "COMPRAR")} disabled={aplicando} className="h-9 px-3 text-xs font-bold text-slate-700 shadow-none">
+                <Undo2 className="h-3.5 w-3.5" /> Voltar para A comprar
+              </Button>
+            </div>
+          )}
           <div className="flex flex-wrap justify-center gap-2">{botoesParaIncluir}</div>
           <div className="max-w-sm mx-auto pt-1">{campoNovoFornecedor}</div>
         </div>
@@ -846,9 +965,10 @@ export default function CotacaoReposicao() {
               <table className="w-full text-sm border-separate border-spacing-0">
                 <thead>
                   <tr className="text-[11px] font-black uppercase tracking-wider text-slate-600">
-                    <th className="text-left px-4 py-2.5 sticky left-0 z-10 bg-slate-50 border-b border-slate-200 min-w-[15rem]">Item</th>
+                    {/* Item com largura fixa: a sobra vai para as colunas dos fornecedores. */}
+                    <th className="text-left px-4 py-2.5 sticky left-0 z-10 bg-slate-50 border-b border-slate-200 w-[22rem] min-w-[15rem]">Item</th>
                     {fornecedoresDaCotacao.map((f) => (
-                      <th key={f.id} className="text-left px-2 py-2 bg-slate-50 border-b border-l border-slate-200 w-44 min-w-[11rem] align-top">
+                      <th key={f.id} className="text-left px-2 py-2 bg-slate-50 border-b border-l border-slate-200 min-w-[11rem] max-w-[16rem] align-top">
                         {menuDoFornecedor(f, "flex max-w-full items-center gap-1 rounded-lg px-1.5 py-1 -mx-1.5 text-[12px] font-black uppercase tracking-wider text-slate-800 hover:bg-white")}
                         <span className="block px-0.5 text-[10px] font-semibold normal-case tracking-normal text-slate-500 tabular-nums">
                           {preenchidosDe(f.id)}/{linhas.length} com preço
@@ -988,10 +1108,31 @@ export default function CotacaoReposicao() {
             )}
           </div>
 
+          {/* Ninguém cotou: dá para levar esses itens para outra cotação ou devolver. */}
           {semPreco.length > 0 && (
-            <p className="px-1 text-xs text-slate-600 [overflow-wrap:anywhere]">
-              <span className="font-bold">Sem preço ({semPreco.length}):</span> {semPreco.map((l) => l.nome).join(", ")}
-            </p>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+              <p className="flex-1 min-w-0 text-xs text-slate-600 [overflow-wrap:anywhere]">
+                <span className="font-bold text-slate-800">Sem preço ({semPreco.length}):</span> {semPreco.map((l) => l.nome).join(", ")}
+              </p>
+              <div className="flex gap-2 shrink-0">
+                <Button
+                  variant="outline"
+                  onClick={() => tirarItens(semPreco, { destino: undefined })}
+                  disabled={aplicando}
+                  className="h-8 px-2.5 text-xs font-bold text-slate-700 shadow-none"
+                >
+                  <ArrowRightLeft className="h-3.5 w-3.5" /> Cotação nova
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => tirarItens(semPreco, "COMPRAR")}
+                  disabled={aplicando}
+                  className="h-8 px-2.5 text-xs font-bold text-slate-700 shadow-none"
+                >
+                  <Undo2 className="h-3.5 w-3.5" /> A comprar
+                </Button>
+              </div>
+            </div>
           )}
         </>
       )}
@@ -1001,8 +1142,8 @@ export default function CotacaoReposicao() {
         aoFechar={() => setEditandoLinha(null)}
         aoSalvar={gravarLinha}
         outrasCotacoes={outrasCotacoes}
-        aoMover={(linha, destino) => !aplicando && tirarItem(linha, { destino })}
-        aoDevolver={(linha) => !aplicando && tirarItem(linha, "COMPRAR")}
+        aoMover={(linha, destino) => !aplicando && tirarItens([linha], { destino })}
+        aoDevolver={(linha) => !aplicando && tirarItens([linha], "COMPRAR")}
       />
       <EditarCompraDoFornecedor
         alvo={
@@ -1016,6 +1157,14 @@ export default function CotacaoReposicao() {
         }
         aoFechar={() => setEditandoCompra(null)}
         aoSalvar={gravarCompra}
+      />
+      <FazerPedido
+        pedido={fazendoPedido}
+        aplicando={aplicando}
+        aoFechar={() => setFazendoPedido(null)}
+        aoEnviar={(p) => abrirWhatsapp(p.fornecedor, textoDoPedido(p))}
+        aoCopiar={(p) => copiar(textoDoPedido(p), "Pedido copiado.")}
+        aoConfirmar={pedidoFeito}
       />
       <ImportarOrcamento
         aberto={importando}

@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Flame, Search, Send, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, Flame, Search, Send, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
-import { criarChurrasco, getItens, getUsuarios } from "@/services/api";
+import { criarChurrasco, getItens, getPadraoChurrasco, getUsuarios, salvarPadraoChurrasco } from "@/services/api";
 import type { Item, Usuario } from "@/types";
 import { toast } from "@/lib/toast";
 import { formatItemName } from "@/lib/utils";
@@ -11,7 +12,7 @@ import { formatarQtd, opcoesDeUnidade } from "@/lib/unidades";
 import { buscarItens } from "@/lib/pedido";
 import { lerQuantidade } from "@/lib/devolucaoEmLote";
 import {
-  GRUPOS, KG_POR_PAX, resolverModelo, sugestaoCarneKg, tarefasIniciais,
+  GRUPOS, KG_POR_PAX, padraoDaFicha, resolverModelo, resolverPadrao, sugestaoCarneKg, tarefasIniciais,
   type GrupoChurrasco, type ItemDoModelo, type TipoChurrasco,
 } from "@/lib/churrasco";
 import { ABA, ABA_ATIVA, ABA_INATIVA, BOTAO_PRIMARIO, CAMPO, SELETOR, TITULO } from "@/lib/estilos";
@@ -69,17 +70,20 @@ export default function NovoChurrasco() {
   const [busca, setBusca] = useState<Partial<Record<GrupoChurrasco, string>>>({});
   // Itens do modelo que a pessoa tirou desta ficha (para o rascunho lembrar).
   const [removidos, setRemovidos] = useState<string[]>([]);
+  const [confirmandoPadrao, setConfirmandoPadrao] = useState(false);
+  const [salvandoPadrao, setSalvandoPadrao] = useState(false);
 
   useEffect(() => {
     let vivo = true;
-    Promise.all([getItens(), getUsuarios()])
-      .then(([itens, us]) => {
+    Promise.all([getItens(), getUsuarios(), getPadraoChurrasco().catch(() => null)])
+      .then(([itens, us, padrao]) => {
         if (!vivo) return;
         const ativos = itens.filter((i) => i.ativo);
         setCatalogo(ativos);
         const ativosUs = us.filter((u) => u.ativo);
         setUsuarios(ativosUs);
-        const { encontrados, faltando } = resolverModelo(ativos);
+        // O padrão gravado pelo app; sem ele, o que veio da planilha.
+        const { encontrados, faltando } = padrao ? resolverPadrao(ativos, padrao) : resolverModelo(ativos);
         setFaltando(faltando);
         let base: Linha[] = encontrados.map((e) => ({ item: e.item, grupo: e.grupo, unidade: e.unidade, qtd: "" }));
         // Quem recebe: o usuário EVENTOS, se existir; senão o primeiro do setor Eventos.
@@ -155,6 +159,23 @@ export default function NovoChurrasco() {
     return buscarItens(catalogo, t).filter((i) => !ja.has(i.id)).slice(0, 6);
   };
 
+  /** A ficha de agora (itens, grupos e unidades) vira o começo dos próximos churrascos. */
+  const salvarPadrao = async () => {
+    if (!user || linhas.length === 0) return;
+    setSalvandoPadrao(true);
+    try {
+      await salvarPadraoChurrasco(padraoDaFicha(linhas), user.id);
+      setRemovidos([]); // agora a ficha é o padrão: nada foi "tirado" dele
+      setFaltando([]);
+      setConfirmandoPadrao(false);
+      toast.success(`Padrão salvo: os próximos churrascos começam com estes ${linhas.length} itens.`);
+    } catch (e: any) {
+      toast.error(e?.message || "Não foi possível salvar o padrão.");
+    } finally {
+      setSalvandoPadrao(false);
+    }
+  };
+
   const criar = async () => {
     if (!user || !dono || !podeCriar) return;
     setEnviando(true);
@@ -193,8 +214,36 @@ export default function NovoChurrasco() {
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>
-        <h1 className={`${TITULO} min-w-0`}>Novo churrasco</h1>
+        <h1 className={`${TITULO} min-w-0 flex-1`}>Novo churrasco</h1>
+        {/* Tirou ou incluiu itens e quer que fique assim nos próximos: grava como padrão. */}
+        <Button
+          variant="outline"
+          onClick={() => setConfirmandoPadrao(true)}
+          disabled={linhas.length === 0}
+          title="Os próximos churrascos começam com os itens desta ficha"
+          className="h-9 px-3 shrink-0 text-xs font-bold text-teal-700 border-teal-200 bg-white hover:bg-teal-50 shadow-none"
+        >
+          Salvar padrão
+        </Button>
       </div>
+
+      <Dialog open={confirmandoPadrao} onOpenChange={(o) => { if (!o && !salvandoPadrao) setConfirmandoPadrao(false); }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Salvar como padrão?</DialogTitle>
+            <DialogDescription>
+              Os próximos churrascos já começam com os {linhas.length} itens desta ficha, nos mesmos grupos e
+              unidades. As quantidades não entram: cada evento tem as suas.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setConfirmandoPadrao(false)} disabled={salvandoPadrao}>Cancelar</Button>
+            <Button onClick={salvarPadrao} disabled={salvandoPadrao} className="bg-teal-600 hover:bg-teal-700 text-white font-bold">
+              <Check className="h-4 w-4" /> {salvandoPadrao ? "Salvando..." : "Salvar padrão"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* EVENTO */}
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-lg shadow-slate-200/50 space-y-3">
@@ -262,8 +311,8 @@ export default function NovoChurrasco() {
         <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           <TriangleAlert className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
           <span>
-            Ainda não cadastrados: <strong>{faltando.map((f) => f.nome).join(", ")}</strong>. Para usar, cadastre
-            em Controle de Itens.
+            Do padrão, fora do cadastro: <strong>{faltando.map((f) => f.nome).join(", ")}</strong>. Cadastre em
+            Controle de Itens ou toque em Salvar padrão para tirá-los.
           </span>
         </p>
       )}

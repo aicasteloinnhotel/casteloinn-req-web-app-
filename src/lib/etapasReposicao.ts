@@ -64,11 +64,20 @@ export function rotuloDaUrgencia(g: GrupoComEstado, agora: number): string {
   return p ? `Urgente · ${p.toLowerCase()}` : "Urgente";
 }
 
-/** Etiqueta da previsão de quem já foi pedido. */
+const ddMM = (t: number) => {
+  const d = new Date(t);
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+
+/**
+ * Etiqueta da previsão de quem já foi pedido. Com data, mostra a data ("Chega
+ * até 10/12"): "em 1 semana" não diz quando a semana começou.
+ */
 export function rotuloDaPrevisao(g: GrupoComEstado, agora: number): string {
-  if (g.prazo_target_date && g.prazo_target_date < agora) return "Atrasado";
+  if (g.prazo_target_date && g.prazo_target_date < agora) return `Atrasado · era ${ddMM(g.prazo_target_date)}`;
   const p = (g.prazo_original || "").replace(/^PEDIDO:?\s*/i, "").replace(/^AGUARDANDO:?\s*/i, "").trim();
   if (!p || /j[áa] solicitado/i.test(p)) return "Já pedido";
-  if (p === "Hoje") return "Chega hoje";
+  if (p === "Hoje" || (g.prazo_target_date && ddMM(g.prazo_target_date) === ddMM(agora))) return "Chega hoje";
+  if (g.prazo_target_date) return `Chega até ${ddMM(g.prazo_target_date)}`;
   return `Chega em ${p}`;
 }

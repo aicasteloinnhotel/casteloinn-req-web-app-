@@ -518,6 +518,11 @@ export default function AjudaSobre() {
                       grupo. Toque em <strong>Criar churrasco</strong>: vira uma requisição do setor Eventos.
                     </li>
                     <li>
+                      Os itens de sempre mudaram? Deixe a ficha como quer que ela comece e toque em{" "}
+                      <strong>Salvar padrão</strong>, no topo. Os próximos churrascos já abrem com esses itens,
+                      grupos e unidades (as quantidades não entram).
+                    </li>
+                    <li>
                       <strong>Separação</strong> normal: o peso real é o separado. O gerente confere os itens e
                       assina como quem recebe.
                     </li>
@@ -574,10 +579,14 @@ export default function AjudaSobre() {
                     <strong>A comprar</strong> → <strong>Em cotação</strong> →{" "}
                     <strong>Aguardando entrega</strong>. Quando chega, toque em{" "}
                     <strong>Chegou</strong> e o item vai para o histórico (ícone de relógio). Dá para
-                    dar baixa de parte da quantidade.
+                    dar baixa de parte da quantidade. Chegou o pedido inteiro? No título do pedido,{" "}
+                    <strong>Chegou tudo</strong> dá baixa em todos os itens dele.
                   </p>
                   <p>
-                    Para cotar, marque os itens em A comprar e toque em <strong>Nova cotação</strong>.
+                    Para cotar, marque os itens em A comprar e toque em <strong>Nova cotação</strong>{" "}
+                    (ou, em <strong>Mais</strong>, ponha numa cotação já aberta). Na lista, cada cotação
+                    mostra quantos itens já têm preço e quantos pedidos foram feitos; os itens ficam
+                    recolhidos em <strong>Ver os itens</strong>.
                     A cotação abre com uma coluna por fornecedor. No nome de cada um, toque em{" "}
                     <strong>Pedir preço no WhatsApp</strong> (abre a conversa com a lista escrita).
                     Conforme os preços chegam, digite cada um na coluna dele; o Enter desce para o
@@ -593,10 +602,18 @@ export default function AjudaSobre() {
                   <p>
                     No pé de cada coluna fica o pedido daquele fornecedor: o total só dos itens que
                     ele ganhou, quanto falta para o pedido mínimo e o prazo do boleto.{" "}
-                    <strong>Enviar pedido</strong> fica cinza até atingir o mínimo e abre o WhatsApp
-                    com o pedido escrito; depois toque em <strong>Pedido feito</strong> com a previsão
-                    de chegada. Abaixo do mínimo, <strong>Passar os itens para outros</strong> manda
-                    cada item para o próximo de menor total.
+                    <strong>Fazer pedido</strong> fica cinza até atingir o mínimo. Ele mostra o que
+                    vai, abre o WhatsApp com o pedido escrito e, ao escolher quando chega, deixa o
+                    pedido feito: os itens vão para Aguardando entrega e o fornecedor sai das colunas
+                    (fica no topo, em <strong>Pedido feito</strong>, de onde dá para voltar a cotar com
+                    ele). Abaixo do mínimo, <strong>Passar os itens para outros</strong> manda cada item
+                    para o próximo de menor total.
+                  </p>
+                  <p>
+                    Antes de fechar, no <strong>⋯</strong> do topo, <strong>Copiar para o Claude
+                    (conferência)</strong> copia todos os preços de uma vez para uma última conferência.
+                    Itens que ninguém cotou aparecem embaixo, com os botões para uma cotação nova ou
+                    de volta para A comprar.
                   </p>
                   <p>
                     Preço com aviso amarelo está muito longe da última compra (mais de 50%): confira

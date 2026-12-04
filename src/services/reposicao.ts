@@ -311,6 +311,22 @@ export async function moverParaCotacao(itemIds: string[]): Promise<string> {
   return lote;
 }
 
+/**
+ * Põe itens de A comprar numa cotação que já está aberta. Ficam com a data
+ * dela, para o número e a ordem das cotações não mudarem.
+ */
+export async function porNaCotacao(itemIds: string[], lote: string) {
+  const { data, error } = await supabase
+    .from("reposicao_itens")
+    .select("cotacao_em")
+    .eq("cotacao_lote", lote)
+    .eq("resolvido", false)
+    .order("cotacao_em", { ascending: true })
+    .limit(1);
+  if (error) throw new Error(error.message);
+  await atualizarItensAbertos(itemIds, { cotacao_lote: lote, cotacao_em: data?.[0]?.cotacao_em || new Date().toISOString() });
+}
+
 /** Volta ao estado de antes da cotação (urgência e prazo nunca foram mexidos). */
 export async function tirarDaCotacao(itemIds: string[]) {
   await atualizarItensAbertos(itemIds, { cotacao_lote: null, cotacao_em: null });

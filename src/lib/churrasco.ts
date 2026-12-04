@@ -143,6 +143,56 @@ export function resolverModelo<T extends ItemDoCadastro>(catalogo: T[], modelo: 
   return { encontrados, faltando };
 }
 
+/**
+ * Item do padrão gravado pelo app (AJUSTE_13). Vai pelo id do cadastro; o nome
+ * fica guardado só para avisar quando o item foi excluído do cadastro.
+ */
+export type ItemDoPadrao = { item_id: string; nome: string; grupo: GrupoChurrasco; unidade: string };
+
+const GRUPO_VALIDO = new Set<string>(["CARNE", "BEBIDA", "HORTIFRUTI", "OUTROS"]);
+
+/** Lê o que veio do banco, descartando o que não tem cara de item do padrão. */
+export const lerPadrao = (bruto: unknown): ItemDoPadrao[] =>
+  (Array.isArray(bruto) ? bruto : [])
+    .filter((x: any) => x && typeof x.item_id === "string" && GRUPO_VALIDO.has(x.grupo))
+    .map((x: any) => ({ item_id: x.item_id, nome: String(x.nome || ""), grupo: x.grupo, unidade: String(x.unidade || "").toUpperCase() }));
+
+/**
+ * Casa o padrão gravado com o cadastro de hoje, pelo id. Item excluído (ou
+ * inativo) volta em `faltando`; unidade que o item não tem mais vira a primeira dele.
+ */
+export function resolverPadrao<T extends ItemDoCadastro>(catalogo: T[], padrao: ItemDoPadrao[]) {
+  const porId = new Map<string, T>();
+  for (const i of catalogo) if (i.ativo !== false) porId.set(i.id, i);
+  const encontrados: { grupo: GrupoChurrasco; item: T; unidade: string }[] = [];
+  const faltando: ItemDoModelo[] = [];
+  const vistos = new Set<string>();
+  for (const p of padrao) {
+    if (vistos.has(p.item_id)) continue;
+    vistos.add(p.item_id);
+    const item = porId.get(p.item_id);
+    if (!item) { faltando.push({ grupo: p.grupo, nome: p.nome, unidade: p.unidade }); continue; }
+    const unidades = (item.unidades && item.unidades.length ? item.unidades : [item.unidade || "UN"]).map((u) => (u || "").toUpperCase());
+    const unidade = p.unidade && unidades.includes(p.unidade) ? p.unidade : unidades[0] || "UN";
+    encontrados.push({ grupo: p.grupo, item, unidade });
+  }
+  return { encontrados, faltando };
+}
+
+/** O padrão a gravar: as linhas da ficha, na ordem, sem as quantidades. */
+export const padraoDaFicha = (
+  linhas: { item: { id: string; nome: string }; grupo: GrupoChurrasco; unidade: string }[],
+): ItemDoPadrao[] => {
+  const vistos = new Set<string>();
+  const r: ItemDoPadrao[] = [];
+  for (const l of linhas) {
+    if (vistos.has(l.item.id)) continue;
+    vistos.add(l.item.id);
+    r.push({ item_id: l.item.id, nome: l.item.nome, grupo: l.grupo, unidade: (l.unidade || "").toUpperCase() });
+  }
+  return r;
+};
+
 /** Nome com cara de bebida (lata, garrafa, cerveja...). */
 const PARECE_BEBIDA =
   /\b(LATA|LONG NECK|\d+ ?ML|\d+ ?L|AGUA|SUCO|REFRIGERANTE|REFRI|CERVEJA|CHOPP?|HEINEKEN|BRAHMA|SKOL|BUDWEISER|STELLA|COCA|GUARANA|FANTA|SPRITE|SCHWEPPES|TONICA|ENERGETICO|RED BULL|VINHO|ESPUMANTE|WHISKY|VODKA|GIN|CACHACA|AGUARDENTE)\b/;

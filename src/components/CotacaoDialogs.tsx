@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { FileUp, Plus, RotateCcw, Undo2 } from "lucide-react";
+import { Copy, FileUp, MessageCircle, Plus, RotateCcw, Undo2 } from "lucide-react";
+import { PRAZOS_AGUARDANDO } from "@/lib/estadoReposicao";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/lib/toast";
@@ -13,6 +14,7 @@ import {
   type Correspondencia,
   type Fornecedor,
   type LinhaCotacao,
+  type PedidoDoFornecedor,
 } from "@/lib/cotacao";
 
 const ROTULO = "text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1 block";
@@ -158,6 +160,93 @@ export function EditarLinhaCotacao({
               </div>
             )}
           </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Fazer o pedido a um fornecedor, num lugar só: confere o que vai, manda pelo
+ * WhatsApp (ou copia) e, ao escolher a previsão de chegada, o pedido fica
+ * feito — os itens vão para Aguardando entrega e o fornecedor sai da cotação.
+ */
+export function FazerPedido({
+  pedido, aplicando, aoFechar, aoEnviar, aoCopiar, aoConfirmar,
+}: {
+  pedido: PedidoDoFornecedor | null;
+  aplicando: boolean;
+  aoFechar: () => void;
+  aoEnviar: (pedido: PedidoDoFornecedor) => void;
+  aoCopiar: (pedido: PedidoDoFornecedor) => void;
+  aoConfirmar: (pedido: PedidoDoFornecedor, prazo: string) => void;
+}) {
+  const [enviado, setEnviado] = useState(false);
+  useEffect(() => setEnviado(false), [pedido?.fornecedor.id]);
+  const f = pedido?.fornecedor;
+  return (
+    <Dialog open={!!pedido} onOpenChange={(o) => { if (!o && !aplicando) aoFechar(); }}>
+      <DialogContent className="sm:max-w-md p-0 gap-0 overflow-hidden">
+        {pedido && f && (
+          <>
+            <DialogHeader className="px-5 pt-5 pb-3 border-b border-slate-100">
+              <DialogTitle>Pedido {f.nome}</DialogTitle>
+              <DialogDescription>
+                {pedido.itens.length} {pedido.itens.length === 1 ? "item" : "itens"} ·{" "}
+                <strong className="text-slate-800">{formatarReais(pedido.total)}</strong>
+                {f.prazo_boleto?.trim() ? ` · boleto ${f.prazo_boleto.trim()}` : ""}
+              </DialogDescription>
+            </DialogHeader>
+            <ul className="max-h-[38vh] overflow-y-auto divide-y divide-slate-100 px-5">
+              {pedido.itens.map((i) => (
+                <li key={i.linha.chave} className="flex items-baseline gap-2 py-2 text-sm">
+                  <span className="shrink-0 w-16 font-bold text-slate-800 tabular-nums">{formatarQtd(i.quantidade)} {i.unidade}</span>
+                  <span className="min-w-0 flex-1 text-slate-700 [overflow-wrap:anywhere]">
+                    {i.linha.nome}
+                    {i.embalagem && <span className="block text-[11px] text-slate-500">{i.embalagem}</span>}
+                  </span>
+                  <span className="shrink-0 font-semibold text-slate-800 tabular-nums">{formatarReais(i.subtotal)}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="px-5 py-4 space-y-4 bg-slate-50 border-t border-slate-100">
+              <div className="space-y-1.5">
+                <p className={ROTULO}>1. Mandar ao fornecedor</p>
+                <div className="flex gap-2">
+                  <Button
+                    onClick={() => { aoEnviar(pedido); setEnviado(true); }}
+                    className="flex-1 h-10 bg-teal-600 hover:bg-teal-700 text-white font-bold shadow-none"
+                  >
+                    <MessageCircle className="h-4 w-4" /> {f.whatsapp ? "Abrir o WhatsApp" : "Copiar o pedido"}
+                  </Button>
+                  {f.whatsapp && (
+                    <Button variant="outline" onClick={() => { aoCopiar(pedido); setEnviado(true); }} className="h-10 px-3 font-bold shadow-none" aria-label="Copiar o pedido" title="Copiar o pedido">
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <p className={ROTULO}>2. Quando chega? (o pedido fica feito)</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {PRAZOS_AGUARDANDO.map((o) => (
+                    <button
+                      key={o.prazo}
+                      type="button"
+                      disabled={aplicando}
+                      onClick={() => aoConfirmar(pedido, o.prazo)}
+                      className={`${CHIP} justify-center disabled:opacity-50 ${enviado ? "border-teal-300" : ""}`}
+                    >
+                      {o.prazo === "Já Solicitado" ? "Sem previsão" : o.rotulo}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Os itens vão para Aguardando entrega e {f.nome} sai desta cotação. Dá para desfazer logo depois.
+                </p>
+              </div>
+            </div>
+          </>
         )}
       </DialogContent>
     </Dialog>

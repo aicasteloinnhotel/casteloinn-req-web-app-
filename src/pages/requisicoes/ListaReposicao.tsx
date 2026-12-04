@@ -9,6 +9,7 @@ import {
   definirEstadoDosItens,
   definirUrgencia,
   moverParaCotacao,
+  porNaCotacao,
   tirarDaCotacao,
   restaurarEstado,
   excluirItemReposicaoManual,
@@ -26,10 +27,12 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   formatarReais,
+  fornecedoresComPedido,
   montarLinhas,
   textoParaPedirPreco,
   vencedorDaLinha,
   type Fornecedor,
+  type LinhaPedida,
 } from "@/lib/cotacao";
 import { getDadosDasCotacoes, getFornecedores, getLinhasEditadas, limparPedido, moverItensDeCotacao, type DadosDaCotacao } from "@/services/cotacao";
 import { GerenciarFornecedores } from "@/components/FornecedoresDialog";
@@ -619,6 +622,42 @@ export default function ListaReposicao() {
   }, [chaveDosLotes, lista]);
   const nomeDoFornecedor = (id?: string | null) => fornecedores.find((f) => f.id === id)?.nome || "";
 
+  // Linhas que já viraram pedido: dizem quem já teve pedido feito em cada cotação.
+  const pedidasDaLista = useMemo<LinhaPedida[]>(
+    () =>
+      lista
+        .filter((l) => l.fornecedor_id && !l.cotacao_lote)
+        .map((l) => ({
+          item_id: l.item_id,
+          fornecedor_id: l.fornecedor_id,
+          preco_unitario: l.preco_unitario ?? null,
+          cotacao_lote: null,
+          quantidade: l.quantidade,
+          quantidade_compra: l.quantidade_compra ?? null,
+        })),
+    [lista],
+  );
+
+  /** Resumo da cotação no cartão: quem cota, quantos itens têm preço, pedidos feitos. */
+  const resumoDaCotacao = (lote: string, grupos: GroupedItem[]) => {
+    const dados = dadosCotacoes[lote];
+    if (!dados) return null;
+    const fechados = fornecedoresComPedido(dados.fornecedorIds, dados.precos, pedidasDaLista, dados.fechados);
+    const abertos = dados.fornecedorIds.filter((f) => !fechados.has(f));
+    const comPreco = grupos.filter((g) => dados.precos.some((p) => p.item_id === g.item_id && p.preco != null && abertos.includes(p.fornecedor_id))).length;
+    return { abertos: abertos.length, fechados: fechados.size, comPreco };
+  };
+
+  // Itens de cada cotação ficam recolhidos: o resumo basta; abre quem quiser ver.
+  const [lotesAbertos, setLotesAbertos] = useState<Set<string>>(new Set());
+  const alternarLote = (lote: string) =>
+    setLotesAbertos((s) => {
+      const n = new Set(s);
+      if (n.has(lote)) n.delete(lote);
+      else n.add(lote);
+      return n;
+    });
+
   /** Melhor preço até agora do material na cotação dele ("GARRA · R$ 4,10"). */
   const melhorNaCotacao = (group: GroupedItem): string | null => {
     const dados = group.lote ? dadosCotacoes[group.lote] : undefined;
@@ -775,6 +814,39 @@ export default function ListaReposicao() {
     } catch (e: any) {
       console.error(e); 
       toast.error("Falha ao dar baixa nos itens.");
+    } finally {
+      setIsResolving(false);
+    }
+  };
+
+  /**
+   * O pedido inteiro chegou: baixa de tudo o que foi pedido à mão. A falta que
+   * veio de requisição se resolve na separação dela (lá o material é entregue).
+   */
+  const [pedidoQueChegou, setPedidoQueChegou] = useState<{ nome: string; grupos: GroupedItem[] } | null>(null);
+  const chegouTudo = async () => {
+    if (!pedidoQueChegou || !user) return;
+    // Só os itens pedidos à mão; o que tem requisição junto fica para a separação.
+    const manuais = pedidoQueChegou.grupos.filter((g) => g.rupturas.length === 0).flatMap((g) => g.manual_items);
+    setIsResolving(true);
+    try {
+      if (manuais.length > 0) {
+        await baixarQuantidadeReposicaoEmMassa(
+          manuais.map((m) => ({ id: m.id, subtracao: m.quantidade || 1, itemOriginal: m })),
+          user.id,
+        );
+      }
+      const deRequisicao = pedidoQueChegou.grupos.filter((g) => g.rupturas.length > 0).length;
+      toast.success(
+        `${pedidoQueChegou.nome}: baixa de ${contarItens(new Set(manuais.map((m) => m.item_id)).size)}.` +
+          (deRequisicao > 0 ? ` ${contarItens(deRequisicao)} de requisição: dê baixa na separação de cada uma.` : ""),
+        { duration: 8000 },
+      );
+      setPedidoQueChegou(null);
+      recarregarLista(false);
+    } catch (e: any) {
+      console.error(e);
+      toast.error(e?.message || "Falha ao dar baixa no pedido.");
     } finally {
       setIsResolving(false);
     }
@@ -1219,6 +1291,9 @@ export default function ListaReposicao() {
                 {[...lotesDeCotacao].reverse().map((l, indice) => {
                   const ids = l.grupos.map((g) => g.item_id);
                   const marcados = etapaMarcada === "COTACAO" ? ids.filter((id) => selecionados.has(id)).length : 0;
+                  const resumo = resumoDaCotacao(l.lote, l.grupos);
+                  // Buscando um item, a cotação que tem ele abre sozinha.
+                  const aberto = lotesAbertos.has(l.lote) || !!searchTerm.trim() || marcados > 0;
                   return (
                     <div key={l.lote} className="border-t-8 first:border-t-0 border-slate-100">
                       {/* Cabeçalho da cotação no estilo dos grupos de Requisições
@@ -1230,10 +1305,22 @@ export default function ListaReposicao() {
                             Cotação {indice + 1}
                           </p>
                           <p className="text-[11px] font-medium text-slate-500 tabular-nums truncate">
-                            {l.em ? `${format(new Date(l.em), "dd/MM HH:mm")} · ` : ""}
+                            {l.em ? `${format(new Date(l.em), "dd/MM")} · ` : ""}
                             {contarItens(ids.length)}
                             {marcados > 0 && ` · ${marcados} marcado${marcados === 1 ? "" : "s"}`}
                           </p>
+                          {/* Onde a cotação está, sem abrir: quem cota, preços, pedidos feitos. */}
+                          {resumo && (
+                            <p className="text-[11px] font-semibold text-slate-600 tabular-nums">
+                              {resumo.abertos === 0 && resumo.fechados === 0
+                                ? "Sem fornecedor ainda"
+                                : `${resumo.comPreco}/${ids.length} com preço`}
+                              {resumo.abertos > 0 && ` · ${resumo.abertos} ${resumo.abertos === 1 ? "fornecedor" : "fornecedores"}`}
+                              {resumo.fechados > 0 && (
+                                <span className="text-emerald-700"> · {resumo.fechados} {resumo.fechados === 1 ? "pedido feito" : "pedidos feitos"}</span>
+                              )}
+                            </p>
+                          )}
                         </div>
                         {/* Os preços e os pedidos ficam na tela da cotação. */}
                         <Button
@@ -1263,11 +1350,8 @@ export default function ListaReposicao() {
                             <DropdownMenuItem onClick={() => copiarListaDoLote(l.lote, l.grupos)} className={ITEM_DO_MENU}>
                               <Copy className="h-3.5 w-3.5 mr-2 text-slate-500" /> Copiar lista (WhatsApp)
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => copiarLoteDeNovo(l.grupos)} className={ITEM_DO_MENU}>
-                              <FileSpreadsheet className="h-3.5 w-3.5 mr-2 text-slate-500" /> Copiar para a planilha
-                            </DropdownMenuItem>
                             {SEPARADOR_DO_MENU}
-                            <TituloDoMenu>Pedido feito, sem preços</TituloDoMenu>
+                            <TituloDoMenu>Pedido feito fora do app</TituloDoMenu>
                             <OpcoesDePrevisao aoEscolher={(p) => pedidoFeito(ids, p)} />
                             {SEPARADOR_DO_MENU}
                             <DropdownMenuItem onClick={() => voltarParaComprar(ids, "COTACAO")} className={ITEM_DO_MENU}>
@@ -1276,9 +1360,20 @@ export default function ListaReposicao() {
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </div>
-                      <div className="divide-y divide-slate-100">
-                        {l.grupos.map((g) => renderItem(g, "COTACAO"))}
-                      </div>
+                      {aberto ? (
+                        <div className="divide-y divide-slate-100">
+                          {l.grupos.map((g) => renderItem(g, "COTACAO"))}
+                        </div>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => alternarLote(l.lote)}
+                        aria-expanded={aberto}
+                        className="w-full flex items-center justify-center gap-1 py-2 text-xs font-bold text-teal-700 hover:bg-teal-50 border-t border-slate-100"
+                      >
+                        {aberto ? "Esconder itens" : `Ver os ${contarItens(ids.length)}`}
+                        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${aberto ? "rotate-180" : ""}`} />
+                      </button>
                     </div>
                   );
                 })}
@@ -1296,16 +1391,51 @@ export default function ListaReposicao() {
                   ? porEtapa.AGUARDANDO.map((g) => renderItem(g, "AGUARDANDO"))
                   : pedidosAguardando.map(([fornecedorId, grupos]) => {
                       const total = grupos.reduce((s, g) => s + (g.valor_pedido || 0), 0);
+                      const ids = grupos.map((g) => g.item_id);
+                      const nomePedido = fornecedorId ? `Pedido ${nomeDoFornecedor(fornecedorId) || "fornecedor"}` : "Sem fornecedor";
                       return (
                         <div key={fornecedorId || "sem"} className="border-t-8 first:border-t-0 border-slate-100">
-                          <div className="pl-4 pr-3 py-2 bg-slate-50 border-b border-slate-200">
-                            <p className="text-xs font-black uppercase tracking-wider text-slate-700">
-                              {fornecedorId ? `Pedido ${nomeDoFornecedor(fornecedorId) || "fornecedor"}` : "Sem fornecedor"}
-                            </p>
-                            <p className="text-[11px] font-medium text-slate-500 tabular-nums">
-                              {contarItens(grupos.length)}
-                              {total > 0 && ` · ${formatarReais(Math.round(total * 100) / 100)}`}
-                            </p>
+                          <div className="flex items-center gap-2 pl-4 pr-2 py-2 bg-slate-50 border-b border-slate-200">
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-black uppercase tracking-wider text-slate-700 truncate">{nomePedido}</p>
+                              <p className="text-[11px] font-medium text-slate-500 tabular-nums">
+                                {contarItens(grupos.length)}
+                                {total > 0 && ` · ${formatarReais(Math.round(total * 100) / 100)}`}
+                              </p>
+                            </div>
+                            {/* O pedido costuma chegar inteiro: dá baixa em tudo de uma vez. */}
+                            {fornecedorId && (
+                              <Button
+                                variant="outline"
+                                onClick={() => setPedidoQueChegou({ nome: nomePedido, grupos })}
+                                disabled={aplicando || isResolving}
+                                className="h-8 px-2.5 text-xs font-bold text-teal-700 border-teal-200 bg-white hover:bg-teal-50 shadow-none"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" /> Chegou tudo
+                              </Button>
+                            )}
+                            <DropdownMenu>
+                              <DropdownMenuTrigger
+                                render={
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={`Opções do ${nomePedido}`}
+                                    className="h-8 w-8 shrink-0 text-slate-500 hover:text-slate-800 hover:bg-slate-100"
+                                  />
+                                }
+                              >
+                                <MoreHorizontal className="h-4 w-4" />
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="w-56 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg">
+                                <TituloDoMenu>Mudar a previsão de todos</TituloDoMenu>
+                                <OpcoesDePrevisao aoEscolher={(p) => pedidoFeito(ids, p)} />
+                                {SEPARADOR_DO_MENU}
+                                <DropdownMenuItem onClick={() => voltarParaComprar(ids, "AGUARDANDO")} className={ITEM_DO_MENU}>
+                                  <Undo2 className="h-3.5 w-3.5 mr-2 text-slate-500" /> Pedido desfeito: voltar para A comprar
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </div>
                           <div className="divide-y divide-slate-100">
                             {grupos.map((g) => renderItem(g, "AGUARDANDO"))}
@@ -1352,6 +1482,25 @@ export default function ListaReposicao() {
                     Mais <ChevronDown className="h-3.5 w-3.5" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent side="top" align="end" className="w-60 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg">
+                    {/* Chegou falta nova com a cotação aberta: entra nela, sem criar outra. */}
+                    {cotacoesNumeradas.length > 0 && (
+                      <>
+                        <TituloDoMenu>Pôr numa cotação aberta</TituloDoMenu>
+                        {cotacoesNumeradas.map((c) => (
+                          <DropdownMenuItem
+                            key={c.lote}
+                            onClick={() =>
+                              aplicar(idsMarcados, () => porNaCotacao(idsMarcados, c.lote), `${contarItens(idsMarcados.length)} na Cotação ${c.numero}.`)
+                            }
+                            className={`${ITEM_DO_MENU} pl-4`}
+                          >
+                            Cotação {c.numero}
+                            <span className="ml-auto pl-2 text-[11px] font-medium text-slate-400 tabular-nums">{contarItens(c.itens)}</span>
+                          </DropdownMenuItem>
+                        ))}
+                        {SEPARADOR_DO_MENU}
+                      </>
+                    )}
                     <TituloDoMenu>Já pedido, sem cotação</TituloDoMenu>
                     <OpcoesDePrevisao aoEscolher={(p) => pedidoFeito(idsMarcados, p)} />
                     {SEPARADOR_DO_MENU}
@@ -1467,6 +1616,45 @@ export default function ListaReposicao() {
               Fechar
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* CHEGOU O PEDIDO INTEIRO */}
+      <Dialog open={!!pedidoQueChegou} onOpenChange={(o) => { if (!o && !isResolving) setPedidoQueChegou(null); }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{pedidoQueChegou?.nome}: chegou tudo?</DialogTitle>
+            <DialogDescription>
+              {(() => {
+                const g = pedidoQueChegou?.grupos || [];
+                const soManual = g.filter((x) => x.rupturas.length === 0).length;
+                const comReq = g.filter((x) => x.rupturas.length > 0);
+                return (
+                  <>
+                    {soManual > 0 && <>Dá baixa em {contarItens(soManual)}, com a quantidade toda. </>}
+                    {comReq.length > 0 && (
+                      <>
+                        {contarItens(comReq.length)} {comReq.length === 1 ? "veio" : "vieram"} de requisição (
+                        {comReq.flatMap((x) => x.rupturas.map((r) => `#${r.requisicao?.codigo_requisicao ?? "?"}`)).join(", ")}): a baixa
+                        é na separação de cada uma. Chegou só parte? Use o “Chegou” de cada item.
+                      </>
+                    )}
+                    {comReq.length === 0 && "Chegou só parte? Use o “Chegou” de cada item."}
+                  </>
+                );
+              })()}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+            <Button variant="outline" onClick={() => setPedidoQueChegou(null)} disabled={isResolving}>Cancelar</Button>
+            <Button
+              onClick={chegouTudo}
+              disabled={isResolving || !(pedidoQueChegou?.grupos || []).some((g) => g.rupturas.length === 0 && g.manual_items.length > 0)}
+              className="bg-teal-600 hover:bg-teal-700 text-white font-bold"
+            >
+              <Check className="h-4 w-4" /> {isResolving ? "Dando baixa..." : "Dar baixa"}
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
 
