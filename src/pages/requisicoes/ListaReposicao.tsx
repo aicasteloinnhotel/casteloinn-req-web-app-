@@ -1350,9 +1350,9 @@ export default function ListaReposicao() {
                             <DropdownMenuItem onClick={() => copiarListaDoLote(l.lote, l.grupos)} className={ITEM_DO_MENU}>
                               <Copy className="h-3.5 w-3.5 mr-2 text-slate-500" /> Copiar lista (WhatsApp)
                             </DropdownMenuItem>
-                            {SEPARADOR_DO_MENU}
-                            <TituloDoMenu>Pedido feito fora do app</TituloDoMenu>
-                            <OpcoesDePrevisao aoEscolher={(p) => pedidoFeito(ids, p)} />
+                            {/* Sem "pedido feito" da cotação inteira: ele mandava para Aguardando
+                                até o que ninguém cotou, sem fornecedor. O pedido é por fornecedor,
+                                dentro da cotação ("Fazer pedido"). */}
                             {SEPARADOR_DO_MENU}
                             <DropdownMenuItem onClick={() => voltarParaComprar(ids, "COTACAO")} className={ITEM_DO_MENU}>
                               <Undo2 className="h-3.5 w-3.5 mr-2 text-slate-500" /> Voltar todos para A comprar
@@ -1514,19 +1514,8 @@ export default function ListaReposicao() {
               </>
             ) : (
               <>
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    disabled={aplicando}
-                    render={<Button className="h-8 px-2.5 bg-teal-600 hover:bg-teal-700 font-bold text-white shadow-none" />}
-                  >
-                    <Truck className="h-3.5 w-3.5 max-[359px]:hidden" /> Pedido feito
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent side="top" align="end" className="w-56 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg">
-                    <TituloDoMenu>Previsão de chegada</TituloDoMenu>
-                    <OpcoesDePrevisao aoEscolher={(p) => pedidoFeito(idsMarcados, p)} />
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                {/* Sem "Pedido feito" aqui: marcar todos + pedido feito levava para
+                    Aguardando até o que ninguém cotou. Pedido é na cotação, por fornecedor. */}
                 {/* Mover para outra cotação ou devolver para A comprar. */}
                 <DropdownMenu>
                   <DropdownMenuTrigger

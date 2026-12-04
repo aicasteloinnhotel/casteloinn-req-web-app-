@@ -51,7 +51,7 @@ export const VERSOES: Versao[] = [
         tipo: "correcao",
         publico: "almoxarifado",
         texto:
-          "Pedido feito tira o fornecedor da cotação: ele sai das colunas, não disputa mais o que sobrou e aparece no topo como “Pedido feito”, com itens e valor. Dá para voltar a cotar com ele.",
+          "Pedido feito tira o fornecedor da cotação: ele sai das colunas, não disputa mais o que sobrou e aparece no topo como “Pedido feito”, com itens e valor. Dá para voltar a cotar com ele. Saiu da Lista de Reposição o “pedido feito” da cotação inteira, que levava até os itens sem preço.",
       },
       {
         tipo: "melhoria",
