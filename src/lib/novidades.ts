@@ -45,8 +45,14 @@ export const VERSOES: Versao[] = [
   {
     versao: "1.17",
     data: "07/12/2026",
-    titulo: "Volta das carnes no churrasco",
+    titulo: "Volta das carnes e comprovante da entrega",
     mudancas: [
+      {
+        tipo: "novo",
+        publico: "almoxarifado",
+        texto:
+          "Requisição entregue tem o botão “Compartilhar”: manda pelo WhatsApp um comprovante com os itens, a hora da entrega, quem entregou e quem recebeu. No churrasco, diz quantos dias antes do evento foi entregue. Não precisa lançar no TOTVS antes.",
+      },
       {
         tipo: "novo",
         publico: "almoxarifado",

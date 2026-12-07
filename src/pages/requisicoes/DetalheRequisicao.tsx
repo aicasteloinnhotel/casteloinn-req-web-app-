@@ -33,6 +33,7 @@ import { playSound } from "@/lib/sounds";
 import { imprimirPdf } from "@/lib/imprimir";
 import { textoDaObservacao } from "@/lib/observacao";
 import { calcularVolta } from "@/lib/devolucaoEmLote";
+import { montarComprovante } from "@/lib/comprovanteTexto";
 import { FichaChurrasco } from "@/components/FichaChurrasco";
 import { etapaDoChurrasco, grupoDoItem, voltaDepoisDoEvento } from "@/lib/churrasco";
 import { Requisicao, Historico, Devolucao, Churrasco } from "@/types";
@@ -59,7 +60,8 @@ import {
   PackageMinus,
   PackagePlus,
   Calculator,
-  ChevronRight
+  ChevronRight,
+  Share2
 } from "lucide-react";
 import { MiniCalculadora } from "@/components/MiniCalculadora";
 import { AdicionarItemEntregue } from "@/components/AdicionarItemEntregue";
@@ -375,6 +377,40 @@ export default function DetalheRequisicao() {
       toast.error("Erro ao atualizar status");
     } finally {
       setUpdating(false);
+    }
+  };
+
+  // Comprovante em texto (WhatsApp): não espera o TOTVS e não grava nada.
+  const compartilharComprovante = async () => {
+    if (!req) return;
+    const texto = montarComprovante({
+      codigo: req.codigo_requisicao,
+      departamento: req.departamento,
+      entregueEm: finalizacaoHist?.created_at ?? req.termo_aceito_em ?? null,
+      entregouNome: conferenteNome || null,
+      recebeuNome: req.usuario?.nome || null,
+      recebeuEm: req.termo_aceito_em ?? null,
+      evento: churrasco
+        ? { empresa: churrasco.empresa, data: churrasco.data_evento, horario: churrasco.horario, pax: churrasco.pax }
+        : null,
+      itens: (req.itens || []).map((i) => {
+        const qtd = Number(i.quantidade_separada ?? 0);
+        return { nome: formatItemName(i.item?.nome), qtd, texto: `${formatarQtd(qtd)} ${unidadeEntregue(i)}` };
+      }),
+    });
+    try {
+      if (navigator.share) {
+        await navigator.share({ text: texto });
+        return;
+      }
+    } catch (e: any) {
+      if (e?.name === "AbortError") return; // fechou a janela de compartilhar
+    }
+    try {
+      await navigator.clipboard.writeText(texto);
+      toast.success("Comprovante copiado. Cole no WhatsApp.");
+    } catch {
+      window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, "_blank");
     }
   };
 
@@ -1106,6 +1142,18 @@ export default function DetalheRequisicao() {
                 }`}
               >
                 {aguardaLancamento ? <Lock className="h-4 w-4" /> : <Printer className="h-4 w-4" />} Imprimir
+              </button>
+            )}
+
+            {/* Provar a entrega (gerente, diretor) sem esperar o TOTVS. */}
+            {ehAlmoxarifado && foiEntregue(req.status) && (
+              <button
+                type="button"
+                onClick={compartilharComprovante}
+                title="Mandar o comprovante da entrega (WhatsApp)"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 rounded-lg text-sm font-medium transition-colors border text-teal-900 hover:bg-slate-100 border-slate-300 bg-white"
+              >
+                <Share2 className="h-4 w-4" /> Compartilhar
               </button>
             )}
 
