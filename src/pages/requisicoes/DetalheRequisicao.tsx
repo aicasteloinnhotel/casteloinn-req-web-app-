@@ -34,7 +34,7 @@ import { imprimirPdf } from "@/lib/imprimir";
 import { textoDaObservacao } from "@/lib/observacao";
 import { calcularVolta } from "@/lib/devolucaoEmLote";
 import { FichaChurrasco } from "@/components/FichaChurrasco";
-import { etapaDoChurrasco, grupoDoItem } from "@/lib/churrasco";
+import { etapaDoChurrasco, grupoDoItem, voltaDepoisDoEvento } from "@/lib/churrasco";
 import { Requisicao, Historico, Devolucao, Churrasco } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -105,7 +105,7 @@ const ROTULOS_HISTORICO: Record<string, string> = {
   DEVOLUCAO_DESFEITA: "DEVOLUÇÃO DESFEITA",
   ITEM_INCLUIDO_APOS_ENTREGA: "ITEM ADICIONADO DEPOIS DA ENTREGA",
   OBSERVACAO_EDITADA: "OBSERVAÇÃO EDITADA",
-  CHURRASCO_VOLTA_CONTADA: "VOLTA DAS BEBIDAS CONTADA",
+  CHURRASCO_VOLTA_CONTADA: "VOLTA DO EVENTO CONTADA",
   CHURRASCO_VOLTA_REABERTA: "CONTAGEM DA VOLTA REABERTA",
 };
 
@@ -325,7 +325,7 @@ export default function DetalheRequisicao() {
   const aguardaVolta = etapaChurrasco === "VOLTA";
   const abrirLancamento = () => {
     if (aguardaVolta) {
-      toast.info("Churrasco: conte a volta das bebidas antes de lançar.");
+      toast.info("Churrasco: conte a volta das carnes e bebidas antes de lançar.");
       return;
     }
     setShowLancamento(true);
@@ -779,7 +779,7 @@ export default function DetalheRequisicao() {
   const [devMotivo, setDevMotivo] = React.useState("");
   const [desfazendo, setDesfazendo] = React.useState<Devolucao | null>(null);
 
-  // Volta do churrasco: a mesma janela, só com as bebidas, e no fim marca a
+  // Volta do churrasco: a mesma janela, só com carnes e bebidas, e no fim marca a
   // volta como contada (libera o lançamento). Pode concluir sem nada voltar.
   const [modoVolta, setModoVolta] = React.useState(false);
 
@@ -820,7 +820,7 @@ export default function DetalheRequisicao() {
         toast.success(
           feitas === 0
             ? "Volta contada: nada voltou. Já pode lançar no TOTVS."
-            : `Volta contada (${feitas} ${feitas === 1 ? "bebida voltou" : "bebidas voltaram"}). Já pode lançar no TOTVS.`,
+            : `Volta contada (${feitas} ${feitas === 1 ? "item voltou" : "itens voltaram"}). Já pode lançar no TOTVS.`,
         );
       } else {
         toast.success(
@@ -1012,10 +1012,16 @@ export default function DetalheRequisicao() {
 
   // Devolução: só o almoxarifado, só entregue e ainda não lançada, e só se
   // ainda há o que devolver. A regra de verdade está no banco (AJUSTE_06).
-  // No churrasco só bebida volta: carne, hortifruti e outros são consumidos.
-  const linhasDevolviveis = (req.itens || []).filter(
-    (l) => quantidadeQueSaiu(l) > 0 && (!churrasco || grupoDoItem(churrasco.grupos, l.item_id, l.item?.nome) === "BEBIDA"),
-  );
+  // No churrasco voltam carnes e bebidas: hortifruti e outros são consumidos.
+  // Na volta, carnes primeiro e bebidas depois (como se confere na cozinha).
+  const linhasDevolviveis = (req.itens || [])
+    .filter((l) => quantidadeQueSaiu(l) > 0 && (!churrasco || voltaDepoisDoEvento(grupoDoItem(churrasco.grupos, l.item_id, l.item?.nome))))
+    .sort((a, b) =>
+      !churrasco
+        ? 0
+        : Number(grupoDoItem(churrasco.grupos, a.item_id, a.item?.nome) !== "CARNE") -
+          Number(grupoDoItem(churrasco.grupos, b.item_id, b.item?.nome) !== "CARNE"),
+    );
   // Enquanto a volta do churrasco não foi contada, a devolução é pela ficha.
   const podeDevolver =
     ehAlmoxarifado && foiEntregue(req.status) && !req.lancado && linhasDevolviveis.length > 0 && !aguardaVolta;
@@ -1113,7 +1119,7 @@ export default function DetalheRequisicao() {
                   req.lancado
                     ? "Já lançada no TOTVS — tocar para rever ou desfazer"
                     : aguardaVolta
-                      ? "Conte a volta das bebidas antes de lançar"
+                      ? "Conte a volta das carnes e bebidas antes de lançar"
                       : "Abrir os dados para lançar no TOTVS"
                 }
                 className={`w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 rounded-lg text-sm font-bold border transition-colors ${
@@ -1602,10 +1608,10 @@ export default function DetalheRequisicao() {
         <DialogContent className="sm:max-w-lg w-[94vw] max-h-[90vh] p-0 flex flex-col overflow-hidden">
           <DialogHeader className="p-4 border-b bg-slate-50 shrink-0 pr-10">
             <DialogTitle className="flex items-center gap-2 text-violet-900 font-bold">
-              <PackageMinus className="h-5 w-5 shrink-0" /> {modoVolta ? "Volta das bebidas" : "Registrar devolução"}
+              <PackageMinus className="h-5 w-5 shrink-0" /> {modoVolta ? "Volta do evento" : "Registrar devolução"}
             </DialogTitle>
             <DialogDescription>
-              REQ #{req.codigo_requisicao} · {modoVolta ? "digite quanto voltou de cada bebida (em branco = nada voltou)" : "preencha só o que voltou"}
+              REQ #{req.codigo_requisicao} · {modoVolta ? "carne pesada na unidade em que saiu; em branco = nada voltou" : "preencha só o que voltou"}
             </DialogDescription>
           </DialogHeader>
 
@@ -1619,13 +1625,23 @@ export default function DetalheRequisicao() {
                 <span className="text-right">Lança</span>
               </div>
               <ul className="divide-y divide-slate-100">
-                {linhasDevolviveis.map((l) => {
+                {linhasDevolviveis.map((l, i) => {
                   const r = volta.linhas.find((x) => x.id === l.id);
                   const und = unidadeEntregue(l);
                   const mexeu = !!r && r.voltou > 0 && !r.erro;
+                  // Na volta do churrasco, um rótulo onde começam as carnes e as bebidas.
+                  const grupo = modoVolta && churrasco ? grupoDoItem(churrasco.grupos, l.item_id, l.item?.nome) : null;
+                  const anterior = linhasDevolviveis[i - 1];
+                  const mudouGrupo =
+                    !!grupo && (!anterior || grupoDoItem(churrasco!.grupos, anterior.item_id, anterior.item?.nome) !== grupo);
                   return (
+                    <React.Fragment key={l.id}>
+                    {mudouGrupo && (
+                      <li className="bg-violet-50 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-violet-800">
+                        {grupo === "CARNE" ? "Carnes" : "Bebidas"}
+                      </li>
+                    )}
                     <li
-                      key={l.id}
                       className={`grid grid-cols-[minmax(0,1fr)_4.5rem_3.75rem] items-center gap-2 px-3 py-2 ${mexeu ? "bg-violet-50/60" : ""}`}
                     >
                       <label htmlFor={`volta-${l.id}`} className="min-w-0">
@@ -1667,6 +1683,7 @@ export default function DetalheRequisicao() {
                         {formatarQtd(r?.lanca ?? quantidadeQueSaiu(l))}
                       </span>
                     </li>
+                    </React.Fragment>
                   );
                 })}
               </ul>
@@ -2054,7 +2071,7 @@ export default function DetalheRequisicao() {
                     : "Entrega registrada com as assinaturas."}
                 {precisaLancar(req.status) &&
                   (churrasco
-                    ? " Churrasco: depois do evento, conte a volta das bebidas na ficha para liberar o lançamento."
+                    ? " Churrasco: depois do evento, conte a volta das carnes e bebidas na ficha para liberar o lançamento."
                     : " Quando der tempo, use o botão Lançar no topo; o Imprimir libera depois do lançamento.")}
               </DialogDescription>
             </DialogHeader>

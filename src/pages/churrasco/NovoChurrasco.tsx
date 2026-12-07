@@ -12,7 +12,7 @@ import { formatarQtd, opcoesDeUnidade } from "@/lib/unidades";
 import { buscarItens } from "@/lib/pedido";
 import { lerQuantidade } from "@/lib/devolucaoEmLote";
 import {
-  GRUPOS, KG_POR_PAX, padraoDaFicha, resolverModelo, resolverPadrao, sugestaoCarneKg, tarefasIniciais,
+  GRUPOS, KG_POR_PAX, padraoDaFicha, resolverModelo, resolverPadrao, sugestaoCarneKg, tarefasIniciais, voltaDepoisDoEvento,
   type GrupoChurrasco, type ItemDoModelo, type TipoChurrasco,
 } from "@/lib/churrasco";
 import { ABA, ABA_ATIVA, ABA_INATIVA, BOTAO_PRIMARIO, CAMPO, SELETOR, TITULO } from "@/lib/estilos";
@@ -329,7 +329,7 @@ export default function NovoChurrasco() {
               <span className="font-semibold text-slate-400">
                 · {grupo === "CARNE" && kgCarne > 0 ? `${formatarQtd(kgCarne)} kg` : `${n} ${n === 1 ? "item" : "itens"}`}
               </span>
-              {grupo === "BEBIDA" && <span className="ml-auto text-[10px] font-bold normal-case tracking-normal text-violet-700">só as bebidas voltam</span>}
+              {voltaDepoisDoEvento(grupo) && <span className="ml-auto text-[10px] font-bold normal-case tracking-normal text-violet-700">volta</span>}
             </h2>
             <div className={LISTA}>
               {doGrupo.map((l) => (

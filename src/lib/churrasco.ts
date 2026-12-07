@@ -4,8 +4,8 @@
  *
  * Caminho: 1) monta a ficha (ida) → 2) separação e conferência do gerente
  * (assinaturas, como qualquer requisição) → 3) evento → 4) conta a volta das
- * bebidas → 5) lança no TOTVS só o que foi consumido. Carne, hortifruti e
- * outros não voltam: são consumidos no evento. Só bebida volta.
+ * carnes e bebidas → 5) lança no TOTVS só o que foi consumido. Hortifruti e
+ * outros não voltam: são consumidos no evento.
  */
 
 export type GrupoChurrasco = "CARNE" | "BEBIDA" | "HORTIFRUTI" | "OUTROS";
@@ -17,6 +17,9 @@ export const GRUPOS: { grupo: GrupoChurrasco; rotulo: string }[] = [
   { grupo: "HORTIFRUTI", rotulo: "Hortifruti" },
   { grupo: "OUTROS", rotulo: "Outros" },
 ];
+
+/** O que volta depois do evento (é contado e sai do lançamento). O resto é consumido. */
+export const voltaDepoisDoEvento = (g: GrupoChurrasco) => g === "CARNE" || g === "BEBIDA";
 
 /** Carne por pessoa (aba "QTD Carnes" da planilha). */
 export const KG_POR_PAX: Record<TipoChurrasco, number> = { PEQUENO: 0.5, GRANDE: 0.47 };
@@ -40,7 +43,7 @@ export const MODELO: ItemDoModelo[] = [
   { grupo: "CARNE", nome: "TULIPA", unidade: "KG" },
   { grupo: "CARNE", nome: "RIBEYE", unidade: "KG" },
   { grupo: "CARNE", nome: "DENVER", unidade: "KG" },
-  // Bebidas (em UN) — as únicas que voltam
+  // Bebidas (em UN)
   { grupo: "BEBIDA", nome: "HEINEKEN 600ML", unidade: "UN" },
   { grupo: "BEBIDA", nome: "AGUA SEM GÁS", unidade: "UN" },
   { grupo: "BEBIDA", nome: "AGUA COM GÁS", unidade: "UN" },

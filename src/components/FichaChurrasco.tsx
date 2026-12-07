@@ -159,7 +159,7 @@ export function FichaChurrasco({
 
         {etapa === "VOLTA" && (
           <div className="rounded-lg border border-violet-200 bg-violet-50 p-3 space-y-2">
-            <p className="text-sm font-bold text-violet-900">Depois do evento: busque e conte as bebidas que voltaram.</p>
+            <p className="text-sm font-bold text-violet-900">Depois do evento: busque e conte as carnes e bebidas que voltaram.</p>
             <p className="text-xs text-violet-800">O lançamento no TOTVS só é liberado depois dessa contagem.</p>
             {podeMexer && (
               <Button
@@ -167,7 +167,7 @@ export function FichaChurrasco({
                 disabled={ocupado}
                 className="w-full h-12 bg-violet-700 hover:bg-violet-800 text-white font-bold"
               >
-                <PackageMinus className="h-5 w-5 mr-2" /> Contar a volta das bebidas
+                <PackageMinus className="h-5 w-5 mr-2" /> Contar a volta
               </Button>
             )}
           </div>

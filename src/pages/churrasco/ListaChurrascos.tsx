@@ -19,7 +19,10 @@ const COR: Record<EtapaChurrasco, { borda: string; pilula: string }> = {
   CANCELADO: { borda: "border-l-red-400", pilula: "bg-red-100 text-red-700" },
 };
 
-/** Números de um churrasco: carne (kg) e bebidas (saiu, voltou, vendeu). */
+/**
+ * Números de um churrasco: carne (kg consumidos: o que saiu menos o que voltou)
+ * e bebidas (saiu, voltou, vendeu).
+ */
 export function resumoDoChurrasco(c: Churrasco) {
   const req = c.requisicao;
   const entregue = !!req && foiEntregue(req.status);
@@ -28,7 +31,7 @@ export function resumoDoChurrasco(c: Churrasco) {
     const g = grupoDoItem(c.grupos, l.item_id, l.item?.nome);
     const saiu = entregue ? Number(l.quantidade_separada ?? 0) : Number(l.quantidade ?? 0);
     const und = ((entregue ? l.unidade_separada || l.unidade : l.unidade) || l.item?.unidade || "").toUpperCase();
-    if (g === "CARNE" && und === "KG") carneKg += saiu;
+    if (g === "CARNE" && und === "KG") carneKg += saiu - quantidadeDevolvida(l);
     if (g === "BEBIDA") { bebSaiu += saiu; bebVoltou += quantidadeDevolvida(l); }
   }
   const r = (n: number) => Math.round(n * 1000) / 1000;

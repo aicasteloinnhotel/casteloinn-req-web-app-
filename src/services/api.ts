@@ -376,7 +376,7 @@ export const salvarTarefasChurrasco = async (requisicaoId: string, tarefas: Chur
   if (error) throw error;
 };
 
-/** Volta das bebidas contada (ou reaberta, antes de lançar). Libera o lançamento. */
+/** Volta do evento (carnes e bebidas) contada, ou reaberta antes de lançar. Libera o lançamento. */
 export const marcarVoltaChurrasco = async (requisicaoId: string, usuarioId: string, conferida: boolean) => {
   if (!hasSupabaseKeys) return;
   const { error } = await supabase
@@ -392,7 +392,7 @@ export const marcarVoltaChurrasco = async (requisicaoId: string, usuarioId: stri
     requisicaoId,
     conferida ? "CHURRASCO_VOLTA_CONTADA" : "CHURRASCO_VOLTA_REABERTA",
     usuarioId,
-    conferida ? "Volta das bebidas contada. Lançamento no TOTVS liberado." : "Contagem da volta reaberta.",
+    conferida ? "Volta do evento contada. Lançamento no TOTVS liberado." : "Contagem da volta reaberta.",
   );
 };
 

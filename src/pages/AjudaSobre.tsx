@@ -531,8 +531,8 @@ export default function AjudaSobre() {
                       depois do evento para marcar.
                     </li>
                     <li>
-                      Depois do evento: <strong>Contar a volta das bebidas</strong>. Só as bebidas voltam;
-                      carnes, hortifruti e outros são consumidos. Em branco = não voltou nada.
+                      Depois do evento: <strong>Contar a volta</strong> das carnes (pesadas, na unidade em que
+                      saíram) e das bebidas. Hortifruti e outros são consumidos. Em branco = não voltou nada.
                     </li>
                     <li>
                       Só então o <strong>Lançar</strong> libera, e vai para o TOTVS só o consumido. Contou
@@ -540,7 +540,7 @@ export default function AjudaSobre() {
                     </li>
                   </Passos>
                   <p>
-                    Em <strong>Churrascos</strong> fica o histórico, com a média real de carne por PAX. Material
+                    Em <strong>Churrascos</strong> fica o histórico, com a média real de carne por PAX (o que saiu menos o que voltou). Material
                     que não aparece na busca precisa ser cadastrado antes em Controle de Itens.
                   </p>
                 </Topico>

@@ -43,6 +43,19 @@ export const ROTULO_TIPO: Record<TipoMudanca, string> = {
 
 export const VERSOES: Versao[] = [
   {
+    versao: "1.17",
+    data: "07/12/2026",
+    titulo: "Volta das carnes no churrasco",
+    mudancas: [
+      {
+        tipo: "novo",
+        publico: "almoxarifado",
+        texto:
+          "Churrasco: a volta agora conta as carnes também (pesadas, na unidade em que saíram), junto com as bebidas. Vai para o TOTVS só o consumido, e a média de carne por PAX passa a descontar o que voltou.",
+      },
+    ],
+  },
+  {
     versao: "1.16",
     data: "04/12/2026",
     titulo: "Cotação mais direta e padrão do churrasco",
