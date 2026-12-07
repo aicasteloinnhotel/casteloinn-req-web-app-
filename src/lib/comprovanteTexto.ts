@@ -36,6 +36,23 @@ export const antecedencia = (entregueEm?: string | null, dataEvento?: string | n
 /** curto: sem a lista de itens (vai como legenda da imagem, que já tem tudo). */
 export const montarComprovante = (d: DadosComprovante, opcoes: { curto?: boolean } = {}): string => {
   const l: string[] = [];
+  if (opcoes.curto) {
+    // Legenda da imagem: só o que a imagem não mostra (evento e observação).
+    const titulo = d.evento ? `Churrasco ${d.evento.empresa || ""}`.trim() : d.departamento;
+    l.push(`*REQ #${d.codigo ?? "---"}${titulo ? ` — ${titulo}` : ""}*`);
+    if (d.evento?.data) {
+      l.push(
+        `Evento ${format(parseISO(d.evento.data), "dd/MM/yyyy")}${d.evento.horario ? ` ${d.evento.horario}` : ""}` +
+          `${d.evento.pax ? ` · ${d.evento.pax} PAX` : ""}`,
+      );
+    }
+    if (d.entregueEm) {
+      const antes = antecedencia(d.entregueEm, d.evento?.data);
+      l.push(`✅ Entregue ${dataHora(d.entregueEm)}${antes ? ` (${antes})` : ""}`);
+    }
+    if (d.observacao?.trim()) l.push(`Obs.: ${d.observacao.trim()}`);
+    return l.join("\n");
+  }
   l.push(`*Castelo Inn — Requisição #${d.codigo ?? "---"}*`);
   if (d.evento) {
     const partes = [`Churrasco ${d.evento.empresa || ""}`.trim()];
@@ -64,11 +81,6 @@ export const montarComprovante = (d: DadosComprovante, opcoes: { curto?: boolean
   }
   const entregues = d.itens.filter((i) => i.qtd > 0);
   const faltaram = d.itens.filter((i) => !(i.qtd > 0));
-  if (opcoes.curto) {
-    l.push("");
-    l.push(`${entregues.length} itens entregues${faltaram.length ? `, ${faltaram.length} faltaram` : ""} — detalhes na imagem.`);
-    return l.join("\n");
-  }
   l.push("");
   l.push("*Itens entregues:*");
   for (const i of entregues) {
