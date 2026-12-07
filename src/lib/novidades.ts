@@ -51,7 +51,7 @@ export const VERSOES: Versao[] = [
         tipo: "novo",
         publico: "almoxarifado",
         texto:
-          "Requisição entregue tem o botão “Compartilhar”: manda pelo WhatsApp um comprovante com os itens, a hora da entrega, quem entregou e quem recebeu. No churrasco, diz quantos dias antes do evento foi entregue. Não precisa lançar no TOTVS antes.",
+          "Requisição entregue tem o botão “Compartilhar”: monta uma imagem com a requisição inteira (observação, itens, hora da entrega e as duas assinaturas) e as fotos que você tirar na hora, e manda pelo WhatsApp. No churrasco, diz quantos dias antes do evento foi entregue. Não precisa lançar no TOTVS antes.",
       },
       {
         tipo: "novo",

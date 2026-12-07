@@ -14,8 +14,11 @@ export interface DadosComprovante {
   recebeuEm?: string | null;
   /** Churrasco: empresa e data do evento (yyyy-mm-dd). */
   evento?: { empresa?: string | null; data?: string | null; horario?: string | null; pax?: number | null } | null;
+  /** Quando o pedido foi feito. ISO. */
+  pedidoEm?: string | null;
+  observacao?: string | null;
   /** Já com a quantidade entregue formatada; vazio/zero = faltou. */
-  itens: { nome: string; qtd: number; texto: string }[];
+  itens: { nome: string; qtd: number; texto: string; pedido?: string }[];
 }
 
 const dataHora = (iso: string) => format(new Date(iso), "dd/MM/yyyy 'às' HH:mm");
@@ -30,7 +33,8 @@ export const antecedencia = (entregueEm?: string | null, dataEvento?: string | n
   return "";
 };
 
-export const montarComprovante = (d: DadosComprovante): string => {
+/** curto: sem a lista de itens (vai como legenda da imagem, que já tem tudo). */
+export const montarComprovante = (d: DadosComprovante, opcoes: { curto?: boolean } = {}): string => {
   const l: string[] = [];
   l.push(`*Castelo Inn — Requisição #${d.codigo ?? "---"}*`);
   if (d.evento) {
@@ -44,6 +48,11 @@ export const montarComprovante = (d: DadosComprovante): string => {
     l.push(partes.join(" · "));
   }
   if (d.departamento) l.push(`Setor: ${d.departamento}`);
+  if (d.pedidoEm) l.push(`Pedido em ${dataHora(d.pedidoEm)}`);
+  if (d.observacao?.trim()) {
+    l.push("");
+    l.push(`*Observação:* ${d.observacao.trim()}`);
+  }
   l.push("");
   if (d.entregueEm) {
     const antes = antecedencia(d.entregueEm, d.evento?.data);
@@ -53,11 +62,18 @@ export const montarComprovante = (d: DadosComprovante): string => {
   if (d.recebeuNome) {
     l.push(`Recebeu: ${d.recebeuNome}${d.recebeuEm ? ` — assinou em ${dataHora(d.recebeuEm)}` : ""}`);
   }
-  l.push("");
-  l.push("*Itens entregues:*");
   const entregues = d.itens.filter((i) => i.qtd > 0);
   const faltaram = d.itens.filter((i) => !(i.qtd > 0));
-  for (const i of entregues) l.push(`• ${i.nome} — ${i.texto}`);
+  if (opcoes.curto) {
+    l.push("");
+    l.push(`${entregues.length} itens entregues${faltaram.length ? `, ${faltaram.length} faltaram` : ""} — detalhes na imagem.`);
+    return l.join("\n");
+  }
+  l.push("");
+  l.push("*Itens entregues:*");
+  for (const i of entregues) {
+    l.push(`• ${i.nome} — ${i.texto}${i.pedido && i.pedido !== i.texto ? ` (pedido ${i.pedido})` : ""}`);
+  }
   if (faltaram.length) l.push(`Faltou: ${faltaram.map((i) => i.nome).join(", ")}`);
   l.push("");
   l.push("_Registro do app de requisições do almoxarifado._");

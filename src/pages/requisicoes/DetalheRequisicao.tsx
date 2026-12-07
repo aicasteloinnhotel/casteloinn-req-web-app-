@@ -33,7 +33,9 @@ import { playSound } from "@/lib/sounds";
 import { imprimirPdf } from "@/lib/imprimir";
 import { textoDaObservacao } from "@/lib/observacao";
 import { calcularVolta } from "@/lib/devolucaoEmLote";
-import { montarComprovante } from "@/lib/comprovanteTexto";
+import { montarComprovante, type DadosComprovante } from "@/lib/comprovanteTexto";
+import type { DadosImagem } from "@/lib/comprovanteImagem";
+import { CompartilharEntrega } from "@/components/CompartilharEntrega";
 import { FichaChurrasco } from "@/components/FichaChurrasco";
 import { etapaDoChurrasco, grupoDoItem, voltaDepoisDoEvento } from "@/lib/churrasco";
 import { Requisicao, Historico, Devolucao, Churrasco } from "@/types";
@@ -380,38 +382,48 @@ export default function DetalheRequisicao() {
     }
   };
 
-  // Comprovante em texto (WhatsApp): não espera o TOTVS e não grava nada.
-  const compartilharComprovante = async () => {
-    if (!req) return;
-    const texto = montarComprovante({
-      codigo: req.codigo_requisicao,
-      departamento: req.departamento,
-      entregueEm: finalizacaoHist?.created_at ?? req.termo_aceito_em ?? null,
-      entregouNome: conferenteNome || null,
-      recebeuNome: req.usuario?.nome || null,
-      recebeuEm: req.termo_aceito_em ?? null,
-      evento: churrasco
-        ? { empresa: churrasco.empresa, data: churrasco.data_evento, horario: churrasco.horario, pax: churrasco.pax }
-        : null,
-      itens: (req.itens || []).map((i) => {
-        const qtd = Number(i.quantidade_separada ?? 0);
-        return { nome: formatItemName(i.item?.nome), qtd, texto: `${formatarQtd(qtd)} ${unidadeEntregue(i)}` };
-      }),
-    });
-    try {
-      if (navigator.share) {
-        await navigator.share({ text: texto });
-        return;
-      }
-    } catch (e: any) {
-      if (e?.name === "AbortError") return; // fechou a janela de compartilhar
-    }
-    try {
-      await navigator.clipboard.writeText(texto);
-      toast.success("Comprovante copiado. Cole no WhatsApp.");
-    } catch {
-      window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, "_blank");
-    }
+  // Comprovante da entrega (WhatsApp): imagem com tudo + fotos, e um texto
+  // curto de legenda. Não espera o TOTVS e não grava nada.
+  const [showCompartilhar, setShowCompartilhar] = useState(false);
+  const dadosComprovante = (): DadosComprovante | null =>
+    req
+      ? {
+          codigo: req.codigo_requisicao,
+          departamento: req.departamento,
+          pedidoEm: req.created_at,
+          observacao: textoDaObservacao(req.observacao) || null,
+          entregueEm: finalizacaoHist?.created_at ?? req.termo_aceito_em ?? null,
+          entregouNome: conferenteNome || null,
+          recebeuNome: req.usuario?.nome || null,
+          recebeuEm: req.termo_aceito_em ?? null,
+          evento: churrasco
+            ? { empresa: churrasco.empresa, data: churrasco.data_evento, horario: churrasco.horario, pax: churrasco.pax }
+            : null,
+          itens: (req.itens || []).map((i) => {
+            const qtd = Number(i.quantidade_separada ?? 0);
+            return {
+              nome: formatItemName(i.item?.nome),
+              qtd,
+              texto: `${formatarQtd(qtd)} ${unidadeEntregue(i)}`,
+              pedido: `${formatarQtd(i.quantidade)} ${unidadeDoItem(i)}`,
+            };
+          }),
+        }
+      : null;
+  const comoDataUrl = async (s: string | null) => {
+    if (!s) return null;
+    if (s.startsWith("http")) return (await fetchImageAsBase64(s)) || null;
+    return s.startsWith("data:image") ? s : `data:image/png;base64,${s}`;
+  };
+  const carregarDadosImagem = async (): Promise<DadosImagem> => {
+    const d = dadosComprovante()!;
+    const [assinaturaEntregou, assinaturaRecebeu] = await Promise.all([
+      comoDataUrl(signatureConferenteBase64),
+      comoDataUrl(signatureRecebedorBase64),
+    ]);
+    const statusTexto =
+      req?.status === "RUPTURA_TOTAL" ? "Não entregue" : req?.status === "RUPTURA_PARCIAL" ? "Entregue com falta" : "Entregue";
+    return { ...d, statusTexto, assinaturaEntregou, assinaturaRecebeu, geradoPor: user?.nome || null };
   };
 
   const exportPDF = async (mode: 'download' | 'print' = 'download') => {
@@ -1149,7 +1161,7 @@ export default function DetalheRequisicao() {
             {ehAlmoxarifado && foiEntregue(req.status) && (
               <button
                 type="button"
-                onClick={compartilharComprovante}
+                onClick={() => setShowCompartilhar(true)}
                 title="Mandar o comprovante da entrega (WhatsApp)"
                 className="w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 rounded-lg text-sm font-medium transition-colors border text-teal-900 hover:bg-slate-100 border-slate-300 bg-white"
               >
@@ -1639,6 +1651,16 @@ export default function DetalheRequisicao() {
           </div>
         </div>
       </div>
+
+      {ehAlmoxarifado && foiEntregue(req.status) && (
+        <CompartilharEntrega
+          aberto={showCompartilhar}
+          onFechar={() => setShowCompartilhar(false)}
+          carregarDados={carregarDadosImagem}
+          texto={montarComprovante(dadosComprovante()!, { curto: true })}
+          nomeArquivo={`Entrega_REQ_${req.codigo_requisicao ?? req.id.slice(0, 5)}`}
+        />
+      )}
 
       {/* Adicionar item entregue que não estava no pedido */}
       {podeAdicionarItem && user && (
