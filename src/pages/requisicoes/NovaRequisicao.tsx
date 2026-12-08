@@ -13,6 +13,8 @@ import { adicionarAoPedido, buscarItens, jaNoPedido, type LinhaPedido } from "@/
 import { AdicionarAoPedido, Contador, nomeDaUnidade } from "@/components/AdicionarAoPedido";
 import { BOTAO_ICONE, BOTAO_ICONE_LIGADO, BOTAO_PRIMARIO, CAMPO, SELETOR, TITULO } from "@/lib/estilos";
 import { useBloqueio } from "@/contexts/BloqueioContext";
+import { textoDoLimite, useDiasPedido } from "@/hooks/useDiasPedido";
+import { CalendarX2 } from "lucide-react";
 
 type Rascunho = {
   selecionados: LinhaPedido[];
@@ -48,6 +50,9 @@ export default function NovaRequisicao() {
   const [obsAberta, setObsAberta] = useState(false);
   const [loading, setLoading] = useState(false);
   const { bloqueio } = useBloqueio();
+  // Cronograma: solicitante só pede nos dias marcados no cadastro dele.
+  // O almoxarifado não tem trava (pode lançar pela pessoa numa urgência).
+  const dias = useDiasPedido();
 
   // Busca: o que foi digitado, a lista inteira aberta pelo botão, o material
   // aberto para escolher quantidade e unidade.
@@ -299,6 +304,14 @@ export default function NovaRequisicao() {
   const voltar = () => navigate(ehSolicitante ? "/" : "/requisicoes");
 
   const handleSubmit = async () => {
+    if (!isEditMode && !dias.podeAgora()) {
+      toast.error(
+        dias.motivo === "LIMITE" && dias.limite
+          ? `Requisição de hoje já feita (${textoDoLimite(dias.limite)}).`
+          : `Hoje não é dia de pedido. Seus dias: ${dias.resumo}.`,
+      );
+      return;
+    }
     if (selecionados.length === 0) {
       toast.error("Adicione pelo menos um item na requisição.");
       return;
@@ -383,6 +396,34 @@ export default function NovaRequisicao() {
         <p className="font-bold text-slate-800">Novas requisições estão suspensas</p>
         <p className="text-sm text-slate-600">
           {bloqueio.motivo || "Inventário em andamento"}. Seu pedido fica guardado.
+        </p>
+        <Button variant="outline" onClick={voltar} className="font-bold">
+          Voltar
+        </Button>
+      </div>
+    );
+  }
+
+  // Dia fora do cronograma: o mesmo bloqueio da pausa. Rascunho fica guardado.
+  if (!isEditMode && !dias.podeHoje) {
+    return (
+      <div className="max-w-md mx-auto text-center py-16 space-y-4">
+        <div className="w-14 h-14 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto">
+          <CalendarX2 className="w-7 h-7 text-amber-600" />
+        </div>
+        <p className="font-bold text-slate-800">
+          {dias.motivo === "LIMITE" ? "Requisição de hoje já feita" : "Hoje não é dia de pedido"}
+        </p>
+        <p className="text-sm text-slate-600">
+          {dias.motivo === "LIMITE" && dias.limite ? (
+            <>Seu limite é <strong>{textoDoLimite(dias.limite)}</strong></>
+          ) : (
+            <>
+              Seus dias: <strong>{dias.resumo}</strong>
+              {dias.proximo && <>. Próximo: <strong>{dias.proximo}</strong></>}
+            </>
+          )}
+          . Urgência: fale com o almoxarifado.
         </p>
         <Button variant="outline" onClick={voltar} className="font-bold">
           Voltar

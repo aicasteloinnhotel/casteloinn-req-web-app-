@@ -8,6 +8,10 @@ export interface Usuario {
   perfil: Perfil;
   ativo: boolean;
   created_at: string;
+  /** Dias da semana em que pode pedir (0 = dom). Vazio = todos (AJUSTE_14). */
+  dias_pedido?: number[] | null;
+  /** Requisições por dia. Vazio = sem limite (AJUSTE_14). */
+  limite_pedidos_dia?: number | null;
 }
 
 export interface Item {

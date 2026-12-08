@@ -60,17 +60,57 @@ export const deleteItem = async (id: string) => {
 // ====================================== //
 // ========== USUARIOS SERVICE ========== //
 // ====================================== //
+const COLUNAS_USUARIO = "id, nome, departamento, perfil, ativo, created_at";
+
 export const getUsuarios = async (): Promise<Usuario[]> => {
   if (!hasSupabaseKeys) return [];
+  // Com os dias de pedido (AJUSTE_14). Sem o ajuste, a coluna não existe e a
+  // lista vem como antes (sem a chave dias_pedido).
+  const comDias = await supabase
+    .from("usuarios")
+    .select(`${COLUNAS_USUARIO}, dias_pedido, limite_pedidos_dia`)
+    .order("nome");
+  if (!comDias.error) return comDias.data as Usuario[];
+  const { data, error } = await supabase.from("usuarios").select(COLUNAS_USUARIO).order("nome");
+  if (error) throw error;
+  return data;
+};
+
+export type RegraPedido = {
+  dias: number[] | null;
+  limite: number | null;
+  /** Requisições feitas hoje pela pessoa (sem as canceladas e as complementares). */
+  feitasHoje: number;
+};
+
+/**
+ * Cronograma do usuário, lido na hora (o login guardado no aparelho pode estar
+ * velho). undefined = sem ajuste no banco ou sem rede: não trava ninguém.
+ */
+export const getRegraPedido = async (usuarioId: string): Promise<RegraPedido | undefined> => {
+  if (!hasSupabaseKeys) return undefined;
   const { data, error } = await supabase
     .from("usuarios")
-    .select("id, nome, departamento, perfil, ativo, created_at")
-    .order("nome");
-  if (error) {
-
-    throw error;
+    .select("dias_pedido, limite_pedidos_dia")
+    .eq("id", usuarioId)
+    .maybeSingle();
+  if (error || !data) return undefined;
+  const u = data as { dias_pedido: number[] | null; limite_pedidos_dia: number | null };
+  let feitasHoje = 0;
+  if (u.limite_pedidos_dia) {
+    const inicioDoDia = new Date();
+    inicioDoDia.setHours(0, 0, 0, 0);
+    // Complementar (ruptura) é criada sozinha no nome da pessoa: não conta.
+    const { count, error: e2 } = await supabase
+      .from("requisicoes")
+      .select("id", { count: "exact", head: true })
+      .eq("usuario_id", usuarioId)
+      .gte("created_at", inicioDoDia.toISOString())
+      .is("requisicao_origem_id", null)
+      .neq("status", "CANCELADA");
+    if (!e2) feitasHoje = count ?? 0;
   }
-  return data;
+  return { dias: u.dias_pedido, limite: u.limite_pedidos_dia, feitasHoje };
 };
 
 export const createUsuario = async (

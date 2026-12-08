@@ -44,9 +44,26 @@ export const ROTULO_TIPO: Record<TipoMudanca, string> = {
 export const VERSOES: Versao[] = [
   {
     versao: "1.17",
-    data: "07/12/2026",
-    titulo: "Volta das carnes e comprovante da entrega",
+    data: "08/12/2026",
+    titulo: "Dias de pedido e comprovante da entrega",
     mudancas: [
+      {
+        tipo: "novo",
+        texto:
+          "Cronograma de requisições: a tela inicial avisa se hoje é dia de pedido do seu setor. Fora dos seus dias, ou depois de fazer as requisições do dia, o pedido fica bloqueado. Urgência: fale com o almoxarifado.",
+      },
+      {
+        tipo: "novo",
+        publico: "almoxarifado",
+        texto:
+          "Gerenciar Usuários: em cada solicitante, marque os dias da semana em que ele pode pedir e quantas requisições por dia. Sem nada marcado, continua livre como antes. O almoxarifado não tem trava e pode lançar pela pessoa.",
+      },
+      {
+        tipo: "melhoria",
+        publico: "almoxarifado",
+        texto:
+          "Cotação nova: marque de uma vez todos os fornecedores que vão cotar (ou só um) e toque em “Cotar com N fornecedores”. O “Incluir fornecedores” da cotação aberta funciona igual.",
+      },
       {
         tipo: "novo",
         publico: "almoxarifado",

@@ -28,6 +28,7 @@ import { hasSupabaseKeys } from "@/lib/supabase";
 import { CampoBusca } from "@/components/CampoBusca";
 import { contemTexto } from "@/lib/utils";
 import { BOTAO_ICONE, BOTAO_PRIMARIO, SELETOR, TITULO } from "@/lib/estilos";
+import { DIAS_CURTOS, ORDEM_SEMANA, paraGravar, resumoDosDias, temRegra } from "@/lib/diasPedido";
 
 /** Traduz os erros do banco que fazem sentido para quem está cadastrando. */
 const mensagemDeErro = (err: any, padrao: string): string => {
@@ -54,6 +55,15 @@ export default function Usuarios() {
     perfil: "SOLICITANTE" as Perfil,
     ativo: true,
   });
+
+  // Dias de pedido (cronograma). Todos marcados = sem regra.
+  const TODOS_OS_DIAS = [0, 1, 2, 3, 4, 5, 6];
+  const [diasForm, setDiasForm] = useState<number[]>(TODOS_OS_DIAS);
+  const [limiteForm, setLimiteForm] = useState<number | null>(null);
+  // Sem o AJUSTE_14 a coluna não vem: o campo some e nada é gravado nela.
+  const temColunaDias = usuarios.some((u) => "dias_pedido" in u);
+  const alternarDia = (d: number) =>
+    setDiasForm((atual) => (atual.includes(d) ? atual.filter((x) => x !== d) : [...atual, d]));
 
   const [filtroPerfil, setFiltroPerfil] = useState<string>("TODOS");
   const [filtroStatus, setFiltroStatus] = useState<string>("TODOS");
@@ -109,9 +119,13 @@ export default function Usuarios() {
         perfil: u.perfil,
         ativo: u.ativo,
       });
+      setDiasForm(u.dias_pedido ?? TODOS_OS_DIAS);
+      setLimiteForm(u.limite_pedidos_dia ?? null);
     } else {
       setEditId("");
       setForm({ nome: "", senha: "", departamento: "", perfil: "SOLICITANTE", ativo: true });
+      setDiasForm(TODOS_OS_DIAS);
+      setLimiteForm(null);
     }
     setOpen(true);
   };
@@ -130,11 +144,16 @@ export default function Usuarios() {
 
     // O login é pelo nome: um espaço sobrando no cadastro fazia a pessoa não
     // conseguir entrar digitando o nome certo.
-    const dados: Partial<typeof form> = {
+    const dados: Partial<typeof form> & { dias_pedido?: number[] | null; limite_pedidos_dia?: number | null } = {
       ...form,
       nome: form.nome.trim(),
       departamento: form.departamento.trim(),
     };
+    if (temColunaDias) {
+      // Almoxarifado não tem cronograma.
+      dados.dias_pedido = form.perfil === "SOLICITANTE" ? paraGravar(diasForm) : null;
+      dados.limite_pedidos_dia = form.perfil === "SOLICITANTE" ? limiteForm : null;
+    }
     if (!dados.nome || !dados.departamento) {
       toast.error("Preencha o nome e o departamento.");
       return;
@@ -422,6 +441,49 @@ export default function Usuarios() {
                 </p>
               )}
             </div>
+            {temColunaDias && form.perfil === "SOLICITANTE" && (
+              <div className="space-y-2">
+                <Label>Dias de pedido</Label>
+                <div className="grid grid-cols-7 gap-1">
+                  {ORDEM_SEMANA.map((d) => {
+                    const ligado = diasForm.includes(d);
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => alternarDia(d)}
+                        aria-pressed={ligado}
+                        className={`h-10 rounded-lg border text-xs font-bold transition-colors ${
+                          ligado
+                            ? "bg-teal-600 border-teal-600 text-white"
+                            : "bg-white border-slate-200 text-slate-400 hover:bg-slate-50"
+                        }`}
+                      >
+                        {DIAS_CURTOS[d]}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center gap-2">
+                  <p className={`flex-1 min-w-0 text-xs ${diasForm.length === 0 ? "text-red-600 font-semibold" : "text-slate-500"}`}>
+                    {diasForm.length === 0
+                      ? "Nenhum dia: esta pessoa não consegue fazer requisição."
+                      : `Pode pedir: ${resumoDosDias(paraGravar(diasForm))}`}
+                  </p>
+                  <select
+                    aria-label="Requisições por dia"
+                    className={`${SELETOR} w-36 shrink-0`}
+                    value={limiteForm ?? ""}
+                    onChange={(e) => setLimiteForm(e.target.value ? Number(e.target.value) : null)}
+                  >
+                    <option value="">Sem limite</option>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <option key={n} value={n}>{n}x por dia</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
             <Button
               type="submit"
               disabled={salvando}
@@ -497,6 +559,14 @@ export default function Usuarios() {
                           {u.departamento} · {u.perfil === "ALMOXARIFADO" ? "Almoxarifado" : "Solicitante"}
                           {!u.ativo && <span className="text-red-600 font-semibold"> · Inativo</span>}
                         </div>
+                        {u.perfil === "SOLICITANTE" && (temRegra(u.dias_pedido) || !!u.limite_pedidos_dia) && (
+                          <div
+                            className={`text-[11px] font-bold mt-0.5 ${u.dias_pedido?.length === 0 ? "text-red-600" : "text-teal-700"}`}
+                          >
+                            Pede: {resumoDosDias(u.dias_pedido)}
+                            {u.limite_pedidos_dia ? ` · ${u.limite_pedidos_dia}x por dia` : ""}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell className="text-slate-600 hidden sm:table-cell whitespace-normal [overflow-wrap:anywhere]!">
                         {u.departamento}

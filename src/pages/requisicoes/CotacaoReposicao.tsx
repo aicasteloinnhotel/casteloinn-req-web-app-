@@ -252,6 +252,9 @@ export default function CotacaoReposicao() {
   const [novoNome, setNovoNome] = useState("");
   const [paraTirar, setParaTirar] = useState<Fornecedor | null>(null);
   const [incluindo, setIncluindo] = useState(false);
+  // Fornecedores marcados para entrar de uma vez (cotação nova ou "Incluir").
+  const [marcadosForn, setMarcadosForn] = useState<string[]>([]);
+  const [incluindoVarios, setIncluindoVarios] = useState(false);
   const [editandoFornecedor, setEditandoFornecedor] = useState<Fornecedor | null>(null);
   const [aplicando, setAplicando] = useState(false);
   const [edicoes, setEdicoes] = useState<EdicaoDeLinha[]>([]);
@@ -423,24 +426,44 @@ export default function CotacaoReposicao() {
     escolher(linha, fornecedorId);
   };
 
-  const incluirFornecedor = async (f: Fornecedor) => {
-    try {
-      await adicionarFornecedorNaCotacao(lote, f.id);
-      setParticipantes((atual) => (atual.includes(f.id) ? atual : [...atual, f.id]));
-      setFornecedorAtivo(f.id);
-    } catch (e: any) {
-      toast.error(e?.message || "Não foi possível incluir o fornecedor.");
-    }
-  };
-
+  /** Cadastra o fornecedor novo e já deixa marcado (entra junto com os outros). */
   const cadastrarEIncluir = async () => {
     try {
       const f = await criarFornecedor(novoNome);
       setTodos((atual) => (atual.some((x) => x.id === f.id) ? atual : [...atual, f].sort((a, b) => a.nome.localeCompare(b.nome))));
       setNovoNome("");
-      await incluirFornecedor(f);
+      setMarcadosForn((m) => (m.includes(f.id) ? m : [...m, f.id]));
     } catch (e: any) {
       toast.error(e?.message || "Não foi possível cadastrar o fornecedor.");
+    }
+  };
+
+  const alternarForn = (id: string) =>
+    setMarcadosForn((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
+
+  /** Os marcados entram na cotação de uma vez, na ordem em que foram tocados. */
+  const incluirMarcados = async () => {
+    const escolhidos = marcadosForn
+      .map((id) => todos.find((f) => f.id === id))
+      .filter((f): f is Fornecedor => !!f && !participantes.includes(f.id));
+    if (escolhidos.length === 0) return;
+    setIncluindoVarios(true);
+    const entraram: string[] = [];
+    try {
+      for (const f of escolhidos) {
+        await adicionarFornecedorNaCotacao(lote, f.id);
+        entraram.push(f.id);
+      }
+    } catch (e: any) {
+      toast.error(e?.message || "Não foi possível incluir todos os fornecedores.");
+    } finally {
+      if (entraram.length) {
+        setParticipantes((atual) => [...atual, ...entraram.filter((id) => !atual.includes(id))]);
+        setFornecedorAtivo((atual) => atual ?? entraram[0]);
+      }
+      setMarcadosForn((m) => m.filter((id) => !entraram.includes(id)));
+      setIncluindoVarios(false);
+      if (entraram.length === escolhidos.length) setIncluindo(false);
     }
   };
 
@@ -678,17 +701,37 @@ export default function CotacaoReposicao() {
     );
   }
 
-  /** Os que ainda não estão na cotação, um toque para incluir. */
-  const botoesParaIncluir = foraDaCotacao.map((f) => (
-    <button
-      key={f.id}
-      type="button"
-      onClick={() => incluirFornecedor(f)}
-      className="inline-flex items-center gap-1 h-9 px-3 rounded-full border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800"
+  /** Os que ainda não estão na cotação: toque para marcar quantos quiser. */
+  const botoesParaIncluir = foraDaCotacao.map((f) => {
+    const marcado = marcadosForn.includes(f.id);
+    return (
+      <button
+        key={f.id}
+        type="button"
+        onClick={() => alternarForn(f.id)}
+        aria-pressed={marcado}
+        className={`inline-flex items-center gap-1 h-9 px-3 rounded-full border text-sm font-bold transition-colors ${
+          marcado
+            ? "border-teal-600 bg-teal-600 text-white"
+            : "border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50 hover:text-teal-800"
+        }`}
+      >
+        {marcado ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {f.nome}
+      </button>
+    );
+  });
+
+  const nMarcados = marcadosForn.filter((id) => !participantes.includes(id)).length;
+  /** Confirma os marcados: "Cotar com 3 fornecedores" / "Incluir 2". */
+  const botaoConfirmarForn = (rotulo: (n: number) => string) => (
+    <Button
+      onClick={incluirMarcados}
+      disabled={nMarcados === 0 || incluindoVarios}
+      className="w-full h-11 bg-teal-600 hover:bg-teal-700 text-white font-bold shadow-none"
     >
-      <Plus className="h-3.5 w-3.5" /> {f.nome}
-    </button>
-  ));
+      {nMarcados === 0 ? "Toque nos fornecedores" : rotulo(nMarcados)}
+    </Button>
+  );
 
   const campoNovoFornecedor = (
     <div className="flex gap-2">
@@ -705,9 +748,10 @@ export default function CotacaoReposicao() {
       <Button
         onClick={cadastrarEIncluir}
         disabled={!novoNome.trim()}
-        className="h-11 px-4 bg-teal-600 hover:bg-teal-700 text-white font-bold shadow-none"
+        variant="outline"
+        className="h-11 px-4 font-bold text-teal-800 border-slate-200 shadow-none"
       >
-        Incluir
+        Cadastrar
       </Button>
     </div>
   );
@@ -955,7 +999,10 @@ export default function CotacaoReposicao() {
             </div>
           )}
           <div className="flex flex-wrap justify-center gap-2">{botoesParaIncluir}</div>
-          <div className="max-w-sm mx-auto pt-1">{campoNovoFornecedor}</div>
+          <div className="max-w-sm mx-auto pt-1 space-y-3">
+            {campoNovoFornecedor}
+            {botaoConfirmarForn((n) => `Cotar com ${n} ${n === 1 ? "fornecedor" : "fornecedores"}`)}
+          </div>
         </div>
       ) : (
         <>
@@ -1182,15 +1229,16 @@ export default function CotacaoReposicao() {
       />
 
       {/* Incluir fornecedor: os cadastrados num toque, ou um novo. */}
-      <Dialog open={incluindo} onOpenChange={(o) => { setIncluindo(o); if (!o) setNovoNome(""); }}>
+      <Dialog open={incluindo} onOpenChange={(o) => { setIncluindo(o); if (!o) { setNovoNome(""); setMarcadosForn([]); } }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Incluir fornecedor</DialogTitle>
-            <DialogDescription className="sr-only">Escolha um fornecedor cadastrado ou cadastre outro.</DialogDescription>
+            <DialogTitle>Incluir fornecedores</DialogTitle>
+            <DialogDescription className="sr-only">Marque os fornecedores cadastrados ou cadastre outro.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             {foraDaCotacao.length > 0 && <div className="flex flex-wrap gap-2">{botoesParaIncluir}</div>}
             {campoNovoFornecedor}
+            {botaoConfirmarForn((n) => `Incluir ${n} ${n === 1 ? "fornecedor" : "fornecedores"}`)}
           </div>
         </DialogContent>
       </Dialog>

@@ -3,7 +3,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { ChevronRight, HelpCircle, Plus } from "lucide-react";
+import { CalendarCheck2, CalendarX2, ChevronRight, HelpCircle, Plus } from "lucide-react";
+import { textoDoLimite, useDiasPedido } from "@/hooks/useDiasPedido";
 import { Button } from "@/components/ui/button";
 import { RequisicaoCard, CabecalhoDaTabela } from "@/components/RequisicaoCard";
 import { primeiroNome, saudacao } from "@/lib/saudacao";
@@ -21,6 +22,7 @@ const EM_ANDAMENTO: Requisicao["status"][] = ["PENDENTE", "SEPARANDO", "AGUARDAN
 export default function Dashboard() {
   const { user } = useAuth();
   const { bloqueio } = useBloqueio();
+  const dias = useDiasPedido();
 
   // Load all for ALMOXARIFADO
   const { reqs, loading, updating, lastUpdated, atualizarManualmente } =
@@ -47,17 +49,45 @@ export default function Dashboard() {
               {format(new Date(), "EEE, dd/MM", { locale: ptBR })} · {user.departamento}
             </p>
           </div>
-          {/* Pausa para inventário: o aviso fica no lugar do botão. */}
+          {/* Pausa para inventário ou dia sem pedido: o aviso fica no lugar
+              do botão. No dia liberado, uma linha confirma. */}
           {bloqueio.ativo ? (
             <p className="text-xs font-bold text-amber-200 leading-tight">
               Requisições pausadas · {bloqueio.motivo || "inventário em andamento"}
             </p>
+          ) : !dias.podeHoje ? (
+            <div className="rounded-lg bg-white/10 border border-white/20 px-3 py-2.5 flex items-start gap-2.5">
+              <CalendarX2 className="h-5 w-5 text-amber-200 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-sm font-black leading-tight">
+                  {dias.motivo === "LIMITE" ? "Requisição de hoje já feita" : "Hoje não é dia de pedido"}
+                </p>
+                <p className="text-xs text-teal-100/90 leading-snug mt-0.5">
+                  {dias.motivo === "LIMITE" && dias.limite ? (
+                    <>Limite: {textoDoLimite(dias.limite)}</>
+                  ) : (
+                    <>
+                      Seus dias: {dias.resumo}
+                      {dias.proximo && <> · próximo: <strong className="text-white">{dias.proximo}</strong></>}
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
           ) : (
-            <Link to="/requisicoes/nova" className="block">
-              <Button className="w-full h-11 bg-white text-teal-900 hover:bg-teal-50 font-bold">
-                <Plus className="h-4 w-4 mr-1.5" /> Nova Requisição
-              </Button>
-            </Link>
+            <>
+              {dias.temRegra && (
+                <p className="text-xs font-bold text-emerald-200 leading-tight flex items-center gap-1.5">
+                  <CalendarCheck2 className="h-4 w-4" /> Hoje é dia de pedido
+                  {dias.limite ? ` · ${dias.feitasHoje} de ${dias.limite} feita${dias.limite > 1 ? "s" : ""}` : ` · ${dias.resumo}`}
+                </p>
+              )}
+              <Link to="/requisicoes/nova" className="block">
+                <Button className="w-full h-11 bg-white text-teal-900 hover:bg-teal-50 font-bold">
+                  <Plus className="h-4 w-4 mr-1.5" /> Nova Requisição
+                </Button>
+              </Link>
+            </>
           )}
         </div>
 
