@@ -43,9 +43,9 @@ export const ROTULO_TIPO: Record<TipoMudanca, string> = {
 
 export const VERSOES: Versao[] = [
   {
-    versao: "1.17",
+    versao: "1.18",
     data: "08/12/2026",
-    titulo: "Dias de pedido e comprovante da entrega",
+    titulo: "Dias de pedido",
     mudancas: [
       {
         tipo: "novo",
@@ -65,10 +65,23 @@ export const VERSOES: Versao[] = [
           "Cotação nova: marque de uma vez todos os fornecedores que vão cotar (ou só um) e toque em “Cotar com N fornecedores”. O “Incluir fornecedores” da cotação aberta funciona igual.",
       },
       {
+        tipo: "melhoria",
+        publico: "almoxarifado",
+        texto:
+          "Compartilhar: a imagem ficou compacta e aparece inteira no WhatsApp — fotos, itens entregues, hora da entrega e as assinaturas. O evento e a observação vão no texto da mensagem.",
+      },
+    ],
+  },
+  {
+    versao: "1.17",
+    data: "07/12/2026",
+    titulo: "Volta das carnes e comprovante da entrega",
+    mudancas: [
+      {
         tipo: "novo",
         publico: "almoxarifado",
         texto:
-          "Requisição entregue tem o botão “Compartilhar”: monta uma imagem com as fotos que você tirar na hora, os itens entregues, a hora da entrega e as duas assinaturas, e manda pelo WhatsApp (a imagem aparece inteira na conversa). No churrasco, diz quantos dias antes do evento foi entregue. Não precisa lançar no TOTVS antes.",
+          "Requisição entregue tem o botão “Compartilhar”: monta uma imagem com a requisição, as fotos que você tirar na hora e as duas assinaturas, e manda pelo WhatsApp. No churrasco, diz quantos dias antes do evento foi entregue. Não precisa lançar no TOTVS antes.",
       },
       {
         tipo: "novo",
