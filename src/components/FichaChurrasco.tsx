@@ -38,7 +38,7 @@ export function FichaChurrasco({
   const etapa = etapaDoChurrasco(req.status, req.lancado, churrasco.volta_conferida_em);
   const [salvando, setSalvando] = useState<number | null>(null);
   const atual = ORDEM.indexOf(etapa);
-  const sug = sugestaoCarneKg(churrasco.pax || 0, churrasco.tipo);
+  const sug = sugestaoCarneKg(churrasco.pax || 0, churrasco.tipo, churrasco.kg_por_pax);
   // Antes da entrega, o pedido; depois, o peso que de fato saiu (peso real).
   const entregue = etapa !== "SEPARAR";
   const kgPedido = kgDeCarne(

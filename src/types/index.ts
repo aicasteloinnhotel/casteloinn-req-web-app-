@@ -107,7 +107,24 @@ export interface Churrasco {
   volta_conferida_por?: string | null;
   criado_por?: string | null;
   created_at: string;
+  /** kg de carne por PAX usado neste churrasco (AJUSTE_15). Vazio = o do tipo. */
+  kg_por_pax?: number | null;
   /** Na lista de churrascos: a requisição com as linhas. */
+  requisicao?: Requisicao | null;
+}
+
+/** Jantar ou buffet: os dados do evento ao lado da requisição (AJUSTE_15). */
+export interface Evento {
+  requisicao_id: string;
+  tipo: "JANTAR" | "BUFFET";
+  nome: string;
+  data_evento?: string | null;
+  horario?: string | null;
+  pax?: number | null;
+  carnes: { item_id: string; nome: string; cor: "VERMELHA" | "BRANCA"; osso: boolean; pax: number; kg_por_pax: number }[];
+  criado_por?: string | null;
+  created_at: string;
+  /** Na lista de eventos: a requisição com as linhas. */
   requisicao?: Requisicao | null;
 }
 

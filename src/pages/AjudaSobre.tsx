@@ -29,6 +29,8 @@ import {
   PauseCircle,
   PackageMinus,
   Flame,
+  UtensilsCrossed,
+  Tag,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useInstallApp } from "@/hooks/useInstallApp";
@@ -508,8 +510,10 @@ export default function AjudaSobre() {
                 <Topico icone={<Flame />} titulo="Churrasco">
                   <Passos>
                     <li>
-                      No menu, <strong>Churrascos</strong> → <strong>Novo</strong>: empresa, data, horário, PAX e
-                      tipo. O app sugere quanto de carne levar (0,5 kg por PAX no pequeno, 0,47 kg no grande).
+                      <strong>Nova Requisição</strong> → aba <strong>Churrasco</strong> → <strong>Novo</strong>:
+                      empresa, data, horário, PAX e tipo. O app sugere quanto de carne levar (padrão: 500 g por
+                      PAX no pequeno, 470 g no grande). Mude as gramas em <strong>Carne por PAX</strong> só neste
+                      churrasco, ou toque em <strong>Padrão do pequeno/grande</strong> para valer nos próximos.
                     </li>
                     <li>
                       A ficha já vem com os itens de sempre. Preencha a quantidade de cada um (o que ficar em
@@ -540,9 +544,56 @@ export default function AjudaSobre() {
                     </li>
                   </Passos>
                   <p>
-                    Em <strong>Churrascos</strong> fica o histórico, com a média real de carne por PAX (o que saiu menos o que voltou). Material
+                    Na aba <strong>Churrasco</strong> fica o histórico, com a média real de carne por PAX (o que saiu menos o que voltou). Material
                     que não aparece na busca precisa ser cadastrado antes em Controle de Itens.
                   </p>
+                </Topico>
+
+                <Topico icone={<UtensilsCrossed />} titulo="Eventos (jantar e buffet)">
+                  <Passos>
+                    <li>
+                      <strong>Nova Requisição</strong> → aba <strong>Eventos</strong> → <strong>Novo</strong>:
+                      Jantar ou Buffet, nome, data, horário, PAX e quem recebe.
+                    </li>
+                    <li>
+                      Em <strong>Carnes</strong>, busque cada corte. Marque <strong>Vermelha/Branca</strong> e{" "}
+                      <strong>S/ osso / C/ osso</strong> (o app já tenta acertar pelo nome). A quantidade vem
+                      pronta: PAX × gramas por PAX (padrão: vermelha 270 g s/ osso e 320 g c/ osso; branca
+                      170 g s/ osso e 220 g c/ osso). Pode digitar outra.
+                    </li>
+                    <li>
+                      As gramas podem mudar só neste evento, em <strong>Carne por PAX</strong>. Para valer nos
+                      próximos, toque em <strong>Salvar como padrão</strong>.
+                    </li>
+                    <li>
+                      Precisa mandar algo além de carne? <strong>Outro item</strong>, no fim.
+                    </li>
+                    <li>
+                      Separação, entrega e lançamento normais. Sobrou carne? <strong>Registrar devolução</strong>{" "}
+                      na requisição entregue.
+                    </li>
+                  </Passos>
+                  <p>
+                    A aba <strong>Eventos</strong> mostra só os jantares e buffets já feitos. Eles também aparecem
+                    nas Requisições, junto com as outras.
+                  </p>
+                </Topico>
+
+                <Topico icone={<Tag />} titulo="Etiqueta da caixa (A4)">
+                  <Passos>
+                    <li>
+                      Na requisição, toque em <strong>Etiqueta</strong> (aparece do pedido até depois da entrega).
+                    </li>
+                    <li>
+                      Confira o <strong>Destino</strong> e o <strong>Quando</strong> (já vêm preenchidos no evento e
+                      no churrasco) e desmarque o que não vai nesta caixa.
+                    </li>
+                    <li>
+                      <strong>Uma folha por item</strong> imprime uma folha para cada caixa.{" "}
+                      <strong>Manter refrigerado</strong> já vem marcado para carnes e frios.
+                    </li>
+                  </Passos>
+                  <p>Folha deitada, preto e branco. É só imprimir e colar com fita.</p>
                 </Topico>
 
                 <Topico icone={<PackageMinus />} titulo="Devolução e item a mais depois da entrega">

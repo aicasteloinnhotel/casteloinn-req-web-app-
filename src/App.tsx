@@ -26,6 +26,8 @@ const Itens = lazy(() => import('./pages/admin/Itens'));
 const AjudaSobre = lazy(() => import('./pages/AjudaSobre'));
 const ListaChurrascos = lazy(() => import('./pages/churrasco/ListaChurrascos'));
 const NovoChurrasco = lazy(() => import('./pages/churrasco/NovoChurrasco'));
+const ListaEventos = lazy(() => import('./pages/eventos/ListaEventos'));
+const NovoEvento = lazy(() => import('./pages/eventos/NovoEvento'));
 
 const CarregandoTela = () => (
   <div className="flex items-center justify-center py-20 text-slate-600 font-medium">
@@ -89,6 +91,8 @@ export default function App() {
               <Route path="/reposicao/cotacao/:lote" element={<Suspense fallback={<CarregandoTela />}><CotacaoReposicao /></Suspense>} />
               <Route path="/churrascos" element={<Suspense fallback={<CarregandoTela />}><ListaChurrascos /></Suspense>} />
               <Route path="/churrascos/novo" element={<Suspense fallback={<CarregandoTela />}><NovoChurrasco /></Suspense>} />
+              <Route path="/eventos" element={<Suspense fallback={<CarregandoTela />}><ListaEventos /></Suspense>} />
+              <Route path="/eventos/novo" element={<Suspense fallback={<CarregandoTela />}><NovoEvento /></Suspense>} />
               <Route path="/admin/usuarios" element={<Suspense fallback={<CarregandoTela />}><Usuarios /></Suspense>} />
               <Route path="/admin/itens" element={<Suspense fallback={<CarregandoTela />}><Itens /></Suspense>} />
             </Route>

@@ -15,6 +15,7 @@ import { BOTAO_ICONE, BOTAO_ICONE_LIGADO, BOTAO_PRIMARIO, CAMPO, SELETOR, TITULO
 import { useBloqueio } from "@/contexts/BloqueioContext";
 import { textoDoLimite, useDiasPedido } from "@/hooks/useDiasPedido";
 import { CalendarX2 } from "lucide-react";
+import { AbasTipoRequisicao } from "@/components/AbasTipoRequisicao";
 
 type Rascunho = {
   selecionados: LinhaPedido[];
@@ -451,6 +452,9 @@ export default function NovaRequisicao() {
           {isEditMode ? "Editar requisição" : "Nova requisição"}
         </h1>
       </div>
+
+      {/* Almoxarifado: escolhe o tipo (básica, evento ou churrasco). */}
+      {!isEditMode && !ehSolicitante && <AbasTipoRequisicao />}
 
       {/* Edição feita pelo almoxarifado: diz de quem é o pedido, sem deixar trocar. */}
       {isEditMode && !ehSolicitante && donoDoPedido && (

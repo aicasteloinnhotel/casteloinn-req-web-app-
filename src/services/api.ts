@@ -1,7 +1,8 @@
 import { supabase, hasSupabaseKeys } from "@/lib/supabase";
 import { formatItemName } from "@/lib/utils";
 import { lerPadrao, type ItemDoPadrao } from "@/lib/churrasco";
-import { Item, Usuario, Requisicao, RequisicaoItem, Historico, BloqueioRequisicoes, Devolucao, Churrasco } from "@/types";
+import { Item, Usuario, Requisicao, RequisicaoItem, Historico, BloqueioRequisicoes, Devolucao, Churrasco, Evento } from "@/types";
+import { lerCarnes, lerParametros, observacaoDoEvento, PARAMETROS_PADRAO, type ParametrosCarne } from "@/lib/eventos";
 
 // ====================================== //
 // ============ ITENS SERVICE =========== //
@@ -371,7 +372,7 @@ export const getChurrascos = async (): Promise<Churrasco[]> => {
  * requisição seria criada sozinha, sem a ficha.
  */
 export const criarChurrasco = async (
-  dados: Pick<Churrasco, "empresa" | "data_evento" | "horario" | "pax" | "tipo" | "grupos" | "tarefas">,
+  dados: Pick<Churrasco, "empresa" | "data_evento" | "horario" | "pax" | "tipo" | "grupos" | "tarefas" | "kg_por_pax">,
   dono: { id: string; departamento: string },
   linhas: LinhaRequisicao[],
   criadoPor: string,
@@ -389,7 +390,7 @@ export const criarChurrasco = async (
     linhas,
   );
   if (!criada) throw new Error("Não foi possível criar a requisição.");
-  const { error } = await supabase.from("churrascos").insert({
+  const linha: Record<string, unknown> = {
     requisicao_id: criada.id,
     empresa: dados.empresa.trim(),
     data_evento: dados.data_evento || null,
@@ -399,13 +400,119 @@ export const criarChurrasco = async (
     grupos: dados.grupos,
     tarefas: dados.tarefas,
     criado_por: criadoPor,
-  });
+  };
+  if (dados.kg_por_pax) linha.kg_por_pax = dados.kg_por_pax;
+  let { error } = await supabase.from("churrascos").insert(linha);
+  // Sem o AJUSTE_15 a coluna kg_por_pax não existe: grava sem ela.
+  if (error && "kg_por_pax" in linha && ["PGRST204", "42703"].includes(error.code || "")) {
+    delete linha.kg_por_pax;
+    ({ error } = await supabase.from("churrascos").insert(linha));
+  }
   if (error) {
     // A requisição já existe: não apaga (consome número de REQ). Fica como
     // requisição comum e o erro diz o que houve.
     throw new Error(
       `A REQ #${criada.codigo_requisicao ?? ""} foi criada, mas os dados do churrasco não foram gravados: ${error.message}`,
     );
+  }
+  return criada;
+};
+
+// ====================================== //
+// ======= EVENTOS E GRAMAS POR PAX ===== //
+// ====================================== //
+// Tabelas eventos e parametros_carne (AJUSTE_15). Sem o ajuste, as leituras
+// devolvem vazio/padrão e criar avisa que falta rodar o script.
+
+const SEM_TABELA = ["42P01", "PGRST205", "PGRST204", "42703"];
+
+/** Gramas por PAX gravadas; sem o ajuste (ou com erro), as da planilha. */
+export const getParametrosCarne = async (): Promise<ParametrosCarne> => {
+  if (!hasSupabaseKeys) return { ...PARAMETROS_PADRAO };
+  const { data, error } = await supabase.from("parametros_carne").select("valores").eq("id", "PADRAO").maybeSingle();
+  if (error || !data) return { ...PARAMETROS_PADRAO };
+  return lerParametros(data.valores);
+};
+
+export const salvarParametrosCarne = async (valores: ParametrosCarne, usuarioId: string) => {
+  const { error } = await supabase
+    .from("parametros_carne")
+    .upsert([{ id: "PADRAO", valores, atualizado_em: new Date().toISOString(), atualizado_por: usuarioId }], { onConflict: "id" });
+  if (error) {
+    if (SEM_TABELA.includes(error.code || "")) throw new Error("Falta rodar o AJUSTE_15 no Supabase para salvar as gramas.");
+    throw new Error(error.message);
+  }
+};
+
+export const eventoDisponivel = async (): Promise<boolean> => {
+  if (!hasSupabaseKeys) return false;
+  const { error } = await supabase.from("eventos").select("requisicao_id").limit(1);
+  return !error;
+};
+
+export const getEvento = async (requisicaoId: string): Promise<Evento | null> => {
+  if (!hasSupabaseKeys) return null;
+  const { data, error } = await supabase.from("eventos").select("*").eq("requisicao_id", requisicaoId).maybeSingle();
+  if (error) return null; // sem o AJUSTE_15: requisição comum
+  return data ? ({ ...(data as Evento), carnes: lerCarnes((data as Evento).carnes) } as Evento) : null;
+};
+
+export const getEventos = async (): Promise<Evento[]> => {
+  if (!hasSupabaseKeys) return [];
+  const { data, error } = await supabase
+    .from("eventos")
+    .select(
+      `*,
+      requisicao:requisicoes!eventos_requisicao_id_fkey(
+        id, codigo_requisicao, status, lancado, departamento, created_at,
+        itens:requisicao_itens!requisicao_itens_requisicao_id_fkey(*, item:itens(nome, unidade))
+      )`,
+    )
+    .order("data_evento", { ascending: false, nullsFirst: true })
+    .order("created_at", { ascending: false });
+  if (error) {
+    console.warn("Eventos indisponíveis (AJUSTE_15 rodado?):", error.message);
+    return [];
+  }
+  return ((data || []) as Evento[]).map((e) => ({ ...e, carnes: lerCarnes(e.carnes) }));
+};
+
+/**
+ * Cria o evento: a requisição (PENDENTE, setor de quem recebe) e, junto, os
+ * dados do jantar/buffet. Confere antes se o banco tem a tabela.
+ */
+export const criarEvento = async (
+  dados: Pick<Evento, "tipo" | "nome" | "data_evento" | "horario" | "pax" | "carnes">,
+  dono: { id: string; departamento: string },
+  linhas: LinhaRequisicao[],
+  criadoPor: string,
+): Promise<{ id: string; codigo_requisicao?: number }> => {
+  if (!(await eventoDisponivel())) {
+    throw new Error("O evento ainda não existe no banco. Rode o script AJUSTE_15 no Supabase.");
+  }
+  const criada = await createRequisicao(
+    {
+      usuario_id: dono.id,
+      departamento: dono.departamento,
+      status: "PENDENTE",
+      observacao: observacaoDoEvento({ tipo: dados.tipo, nome: dados.nome, pax: dados.pax, data: dados.data_evento, horario: dados.horario }),
+    },
+    linhas,
+  );
+  if (!criada) throw new Error("Não foi possível criar a requisição.");
+  const { error } = await supabase.from("eventos").insert({
+    requisicao_id: criada.id,
+    tipo: dados.tipo,
+    nome: dados.nome.trim(),
+    data_evento: dados.data_evento || null,
+    horario: dados.horario?.trim() || null,
+    pax: dados.pax ?? null,
+    carnes: dados.carnes,
+    criado_por: criadoPor,
+  });
+  if (error) {
+    // A requisição já existe: não apaga (consome número de REQ).
+    throw new Error(`A REQ #${criada.codigo_requisicao ?? ""} foi criada, mas os dados do evento não foram gravados: ${error.message}`);
   }
   return criada;
 };

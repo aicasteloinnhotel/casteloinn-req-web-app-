@@ -4,7 +4,10 @@ import { ArrowLeft, Check, Flame, Search, Send, Trash2, TriangleAlert } from "lu
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
-import { criarChurrasco, getItens, getPadraoChurrasco, getUsuarios, salvarPadraoChurrasco } from "@/services/api";
+import {
+  criarChurrasco, getItens, getPadraoChurrasco, getParametrosCarne, getUsuarios, salvarPadraoChurrasco, salvarParametrosCarne,
+} from "@/services/api";
+import { deGramas, kgValido, PARAMETROS_PADRAO, paraGramas, type ParametrosCarne } from "@/lib/eventos";
 import type { Item, Usuario } from "@/types";
 import { toast } from "@/lib/toast";
 import { formatItemName } from "@/lib/utils";
@@ -12,7 +15,7 @@ import { formatarQtd, opcoesDeUnidade } from "@/lib/unidades";
 import { buscarItens } from "@/lib/pedido";
 import { lerQuantidade } from "@/lib/devolucaoEmLote";
 import {
-  GRUPOS, KG_POR_PAX, padraoDaFicha, resolverModelo, resolverPadrao, sugestaoCarneKg, tarefasIniciais, voltaDepoisDoEvento,
+  GRUPOS, padraoDaFicha, resolverModelo, resolverPadrao, sugestaoCarneKg, tarefasIniciais, voltaDepoisDoEvento,
   type GrupoChurrasco, type ItemDoModelo, type TipoChurrasco,
 } from "@/lib/churrasco";
 import { ABA, ABA_ATIVA, ABA_INATIVA, BOTAO_PRIMARIO, CAMPO, SELETOR, TITULO } from "@/lib/estilos";
@@ -32,6 +35,8 @@ const ADICIONAR: Record<GrupoChurrasco, string> = {
 type Linha = { item: Item; grupo: GrupoChurrasco; unidade: string; qtd: string };
 type Rascunho = {
   empresa: string; data: string; horario: string; pax: string; tipo: TipoChurrasco; donoId: string;
+  /** Gramas de carne por PAX, quando a pessoa mudou nesta ficha. */
+  gramas?: string;
   linhas: { item_id: string; grupo: GrupoChurrasco; unidade: string; qtd: string }[];
   /** Itens do modelo tirados desta ficha. */
   removidos?: string[];
@@ -72,12 +77,17 @@ export default function NovoChurrasco() {
   const [removidos, setRemovidos] = useState<string[]>([]);
   const [confirmandoPadrao, setConfirmandoPadrao] = useState(false);
   const [salvandoPadrao, setSalvandoPadrao] = useState(false);
+  // Gramas de carne por PAX: começa no padrão do tipo; vazio = segue o padrão.
+  const [params, setParams] = useState<ParametrosCarne>(PARAMETROS_PADRAO);
+  const [gramas, setGramas] = useState("");
+  const [salvandoGramas, setSalvandoGramas] = useState(false);
 
   useEffect(() => {
     let vivo = true;
-    Promise.all([getItens(), getUsuarios(), getPadraoChurrasco().catch(() => null)])
-      .then(([itens, us, padrao]) => {
+    Promise.all([getItens(), getUsuarios(), getPadraoChurrasco().catch(() => null), getParametrosCarne().catch(() => PARAMETROS_PADRAO)])
+      .then(([itens, us, padrao, ps]) => {
         if (!vivo) return;
+        setParams(ps);
         const ativos = itens.filter((i) => i.ativo);
         setCatalogo(ativos);
         const ativosUs = us.filter((u) => u.ativo);
@@ -92,7 +102,7 @@ export default function NovoChurrasco() {
         const r = lerRascunho();
         if (r) {
           setEmpresa(r.empresa || ""); setData(r.data || hoje()); setHorario(r.horario || "");
-          setPax(r.pax || ""); setTipo(r.tipo === "GRANDE" ? "GRANDE" : "PEQUENO");
+          setPax(r.pax || ""); setTipo(r.tipo === "GRANDE" ? "GRANDE" : "PEQUENO"); setGramas(r.gramas || "");
           if (r.donoId && ativosUs.some((u) => u.id === r.donoId)) dono = r.donoId;
           const porId = new Map(ativos.map((i) => [i.id, i]));
           const fora = new Set(r.removidos || []);
@@ -118,16 +128,38 @@ export default function NovoChurrasco() {
     if (carregando) return;
     try {
       const r: Rascunho = {
-        empresa, data, horario, pax, tipo, donoId,
+        empresa, data, horario, pax, tipo, donoId, gramas,
         linhas: linhas.map((l) => ({ item_id: l.item.id, grupo: l.grupo, unidade: l.unidade, qtd: l.qtd })),
         removidos,
       };
       localStorage.setItem(RASCUNHO, JSON.stringify(r));
     } catch { /* sem armazenamento: segue sem rascunho */ }
-  }, [carregando, empresa, data, horario, pax, tipo, donoId, linhas, removidos]);
+  }, [carregando, empresa, data, horario, pax, tipo, donoId, linhas, removidos, gramas]);
 
   const paxNum = Math.max(0, Math.floor(Number(pax) || 0));
-  const sugestao = sugestaoCarneKg(paxNum, tipo);
+  const chaveTipo = tipo === "GRANDE" ? "churrasco_grande" : "churrasco_pequeno";
+  const kgDoTipo = params[chaveTipo];
+  const kgDigitado = gramas.trim() ? deGramas(Number(gramas)) : NaN;
+  const kgPorPax = kgValido(kgDigitado) ? kgDigitado : kgDoTipo;
+  const gramasDiferentes = kgValido(kgDigitado) && paraGramas(kgDigitado) !== paraGramas(kgDoTipo);
+  const sugestao = sugestaoCarneKg(paxNum, tipo, kgPorPax);
+
+  /** As gramas desta ficha viram o padrão do tipo (pequeno ou grande). */
+  const salvarGramas = async () => {
+    if (!user || !kgValido(kgDigitado)) return;
+    setSalvandoGramas(true);
+    try {
+      const novos = { ...params, [chaveTipo]: kgDigitado };
+      await salvarParametrosCarne(novos, user.id);
+      setParams(novos);
+      setGramas("");
+      toast.success(`Padrão do churrasco ${tipo === "GRANDE" ? "grande" : "pequeno"}: ${paraGramas(kgDigitado)} g por PAX.`);
+    } catch (e: any) {
+      toast.error(e?.message || "Não foi possível salvar as gramas.");
+    } finally {
+      setSalvandoGramas(false);
+    }
+  };
   const qtdDe = (l: Linha) => { const n = lerQuantidade(l.qtd); return Number.isFinite(n) && n > 0 ? n : 0; };
   const preenchidas = linhas.filter((l) => qtdDe(l) > 0);
   const invalidas = linhas.filter((l) => l.qtd.trim() && !(lerQuantidade(l.qtd) >= 0));
@@ -183,7 +215,7 @@ export default function NovoChurrasco() {
       const grupos: Record<string, string> = {};
       for (const l of preenchidas) grupos[l.item.id] = l.grupo;
       const criada = await criarChurrasco(
-        { empresa, data_evento: data || null, horario, pax: paxNum || null, tipo, grupos, tarefas: tarefasIniciais() },
+        { empresa, data_evento: data || null, horario, pax: paxNum || null, tipo, grupos, tarefas: tarefasIniciais(), kg_por_pax: kgPorPax },
         { id: dono.id, departamento: dono.departamento },
         preenchidas.map((l) => ({ item_id: l.item.id, quantidade: qtdDe(l), unidade: l.unidade, nome: formatItemName(l.item.nome) })),
         user.id,
@@ -295,12 +327,31 @@ export default function NovoChurrasco() {
               ))}
           </select>
         </div>
+        {/* Carne por PAX: vem do padrão do tipo e pode mudar neste churrasco. */}
+        <div className="flex items-end gap-3">
+          <div className="w-32 shrink-0">
+            <label htmlFor="ch-gramas" className={ROTULO}>Carne por PAX</label>
+            <div className="relative">
+              <input id="ch-gramas" type="text" inputMode="numeric" value={gramas}
+                onChange={(e) => setGramas(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                placeholder={String(paraGramas(kgDoTipo))}
+                className={`${CAMPO} w-full pl-3 pr-8 text-base font-black placeholder:text-slate-500`} />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-500">g</span>
+            </div>
+          </div>
+          {gramasDiferentes && (
+            <Button variant="outline" onClick={salvarGramas} disabled={salvandoGramas}
+              className="h-11 px-3 text-xs font-bold text-teal-700 border-teal-200 bg-white hover:bg-teal-50 shadow-none">
+              {salvandoGramas ? "Salvando..." : `Padrão do ${tipo === "GRANDE" ? "grande" : "pequeno"}`}
+            </Button>
+          )}
+        </div>
         {paxNum > 0 && (
           <p className="flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900">
             <Flame className="h-4 w-4 shrink-0 text-teal-700" />
             <span>
               Carne sugerida: <strong>{formatarQtd(sugestao)} kg</strong>
-              <span className="text-teal-700"> ({paxNum} PAX × {formatarQtd(KG_POR_PAX[tipo])} kg)</span>
+              <span className="text-teal-700"> ({paxNum} PAX × {paraGramas(kgPorPax)} g)</span>
               {kgCarne > 0 && <> · na ficha: <strong>{formatarQtd(kgCarne)} kg</strong></>}
             </span>
           </p>

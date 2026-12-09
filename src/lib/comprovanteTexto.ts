@@ -13,7 +13,7 @@ export interface DadosComprovante {
   /** Termo de recebimento aceito (assinatura). ISO. */
   recebeuEm?: string | null;
   /** Churrasco: empresa e data do evento (yyyy-mm-dd). */
-  evento?: { empresa?: string | null; data?: string | null; horario?: string | null; pax?: number | null } | null;
+  evento?: { tipo?: string | null; empresa?: string | null; data?: string | null; horario?: string | null; pax?: number | null } | null;
   /** Quando o pedido foi feito. ISO. */
   pedidoEm?: string | null;
   observacao?: string | null;
@@ -22,6 +22,10 @@ export interface DadosComprovante {
 }
 
 const dataHora = (iso: string) => format(new Date(iso), "dd/MM/yyyy 'às' HH:mm");
+
+/** "Churrasco TRUNFO", "Buffet OURO FINO", "Jantar". */
+export const tituloDoEvento = (ev: NonNullable<DadosComprovante["evento"]>) =>
+  `${ev.tipo || "Churrasco"} ${ev.empresa || ""}`.trim();
 
 /** "1 dia antes do evento", "no dia do evento"... Vazio se faltar data. */
 export const antecedencia = (entregueEm?: string | null, dataEvento?: string | null): string => {
@@ -37,25 +41,31 @@ export const antecedencia = (entregueEm?: string | null, dataEvento?: string | n
 export const montarComprovante = (d: DadosComprovante, opcoes: { curto?: boolean } = {}): string => {
   const l: string[] = [];
   if (opcoes.curto) {
-    // Legenda da imagem: só o que a imagem não mostra (evento e observação).
-    const titulo = d.evento ? `Churrasco ${d.evento.empresa || ""}`.trim() : d.departamento;
-    l.push(`*REQ #${d.codigo ?? "---"}${titulo ? ` — ${titulo}` : ""}*`);
+    // Legenda da imagem, curta e alinhada: quem, quando e a observação.
+    // Os itens, as fotos e as assinaturas estão na imagem.
+    l.push(`*CASTELO INN · REQ #${d.codigo ?? "---"}*`);
+    const quem = d.evento ? tituloDoEvento(d.evento) : d.departamento || "";
+    const qtdItens = d.itens.length ? `${d.itens.length} ${d.itens.length === 1 ? "item" : "itens"}` : "";
+    const pax = d.evento?.pax ? `${d.evento.pax} PAX` : "";
+    const sub = [quem, d.evento ? pax : qtdItens].filter(Boolean).join(" · ");
+    if (sub) l.push(sub);
     if (d.evento?.data) {
-      l.push(
-        `Evento ${format(parseISO(d.evento.data), "dd/MM/yyyy")}${d.evento.horario ? ` ${d.evento.horario}` : ""}` +
-          `${d.evento.pax ? ` · ${d.evento.pax} PAX` : ""}`,
-      );
+      l.push(`📅 Evento ${format(parseISO(d.evento.data), "dd/MM/yyyy")}${d.evento.horario ? ` ${d.evento.horario}` : ""}`);
     }
     if (d.entregueEm) {
       const antes = antecedencia(d.entregueEm, d.evento?.data);
-      l.push(`✅ Entregue ${dataHora(d.entregueEm)}${antes ? ` (${antes})` : ""}`);
+      const comFalta = d.itens.some((i) => !(i.qtd > 0));
+      l.push(`${comFalta ? "⚠️ Entregue com falta" : "✅ Entregue"} ${dataHora(d.entregueEm)}${antes ? ` — ${antes}` : ""}`);
     }
-    if (d.observacao?.trim()) l.push(`Obs.: ${d.observacao.trim()}`);
+    // Observação: uma linha por linha, sem espaços sobrando na frente.
+    const obs = (d.observacao || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (obs.length === 1) l.push("", `*Obs.:* ${obs[0]}`);
+    else if (obs.length > 1) l.push("", "*Obs.:*", ...obs);
     return l.join("\n");
   }
   l.push(`*Castelo Inn — Requisição #${d.codigo ?? "---"}*`);
   if (d.evento) {
-    const partes = [`Churrasco ${d.evento.empresa || ""}`.trim()];
+    const partes = [tituloDoEvento(d.evento)];
     if (d.evento.data) {
       partes.push(
         `evento ${format(parseISO(d.evento.data), "dd/MM/yyyy")}${d.evento.horario ? ` ${d.evento.horario}` : ""}`,

@@ -24,7 +24,6 @@ import {
   ChevronLeft,
   ChevronRight,
   HelpCircle,
-  Flame,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Toaster } from "@/components/ui/sonner";
@@ -116,7 +115,6 @@ export default function AppLayout() {
       ? [
           { name: "Nova Requisição", href: "/requisicoes/nova", icon: PlusCircle },
           { name: "Lista de Reposição", href: "/reposicao", icon: ClipboardList },
-          { name: "Churrascos", href: "/churrascos", icon: Flame },
           { name: "Controle de Itens", href: "/admin/itens", icon: Package },
           { name: "Usuários", href: "/admin/usuarios", icon: Users },
         ]
@@ -125,14 +123,17 @@ export default function AppLayout() {
   ];
 
   // Caminho de menu que corresponde à tela atual: o mais longo que casar.
-  const hrefAtivo = [...menuItems]
-    .map((i) => i.href)
-    .sort((a, b) => b.length - a.length)
-    .find(
-      (h) =>
-        location.pathname === h ||
-        (h !== "/" && location.pathname.startsWith(h + "/")),
-    );
+  // Eventos e Churrasco são abas da Nova Requisição.
+  const hrefAtivo = /^\/(eventos|churrascos)(\/|$)/.test(location.pathname)
+    ? "/requisicoes/nova"
+    : [...menuItems]
+        .map((i) => i.href)
+        .sort((a, b) => b.length - a.length)
+        .find(
+          (h) =>
+            location.pathname === h ||
+            (h !== "/" && location.pathname.startsWith(h + "/")),
+        );
 
   const renderUserProfile = (collapsed: boolean) => (
     <div className="border-t border-teal-800 bg-teal-900 p-3 flex flex-col justify-center shrink-0">

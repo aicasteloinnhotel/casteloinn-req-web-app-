@@ -43,6 +43,50 @@ export const ROTULO_TIPO: Record<TipoMudanca, string> = {
 
 export const VERSOES: Versao[] = [
   {
+    versao: "1.19",
+    data: "09/12/2026",
+    titulo: "Eventos e gramas por PAX",
+    mudancas: [
+      {
+        tipo: "novo",
+        publico: "almoxarifado",
+        texto:
+          "Nova Requisição com três tipos: Básica, Eventos (jantar e buffet) e Churrasco. As abas Eventos e Churrasco mostram só os já feitos e o botão de criar; todos continuam nas Requisições. O menu Churrascos saiu.",
+      },
+      {
+        tipo: "novo",
+        publico: "almoxarifado",
+        texto:
+          "Eventos: escolha os cortes como carne vermelha ou branca, com ou sem osso, e o app calcula PAX × gramas por PAX (como na planilha de eventos). Dá para incluir outro item quando precisar.",
+      },
+      {
+        tipo: "melhoria",
+        publico: "almoxarifado",
+        texto:
+          "Gramas de carne por PAX editáveis no evento e no churrasco, só naquele ou como padrão dos próximos.",
+      },
+      {
+        tipo: "novo",
+        publico: "almoxarifado",
+        texto:
+          "Botão Etiqueta na requisição: imprime uma folha A4 com destino, dia e conteúdo em letras grandes para colar na caixa. Pode ser uma folha com tudo ou uma por item.",
+      },
+    ],
+  },
+  {
+    versao: "1.18.1",
+    data: "09/12/2026",
+    titulo: "Comprovante da entrega mais limpo",
+    mudancas: [
+      {
+        tipo: "melhoria",
+        publico: "almoxarifado",
+        texto:
+          "Compartilhar entrega: a mensagem ficou curta e alinhada (requisição, setor, entrega e observação) e a imagem nunca passa do tamanho que o WhatsApp mostra inteiro, sem precisar abrir. Com 3 fotos, elas ficam lado a lado.",
+      },
+    ],
+  },
+  {
     versao: "1.18",
     data: "08/12/2026",
     titulo: "Dias de pedido",

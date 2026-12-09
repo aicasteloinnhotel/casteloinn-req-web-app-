@@ -26,8 +26,12 @@ import {
   registrarDevolucao,
   desfazerDevolucao,
   getChurrasco,
+  getEvento,
   marcarVoltaChurrasco
 } from "@/services/api";
+import { CartaoEvento } from "@/components/CartaoEvento";
+import { EtiquetaCaixa } from "@/components/EtiquetaCaixa";
+import { pareceRefrigerado, textoDoUso, type DadosEtiqueta } from "@/lib/etiqueta";
 import { ObservacaoDestaque } from "@/components/ObservacaoDestaque";
 import { playSound } from "@/lib/sounds";
 import { imprimirPdf } from "@/lib/imprimir";
@@ -38,7 +42,7 @@ import type { DadosImagem } from "@/lib/comprovanteImagem";
 import { CompartilharEntrega } from "@/components/CompartilharEntrega";
 import { FichaChurrasco } from "@/components/FichaChurrasco";
 import { etapaDoChurrasco, grupoDoItem, voltaDepoisDoEvento } from "@/lib/churrasco";
-import { Requisicao, Historico, Devolucao, Churrasco } from "@/types";
+import { Requisicao, Historico, Devolucao, Churrasco, Evento } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
@@ -63,7 +67,8 @@ import {
   PackagePlus,
   Calculator,
   ChevronRight,
-  Share2
+  Share2,
+  Tag
 } from "lucide-react";
 import { MiniCalculadora } from "@/components/MiniCalculadora";
 import { AdicionarItemEntregue } from "@/components/AdicionarItemEntregue";
@@ -167,6 +172,8 @@ export default function DetalheRequisicao() {
   const [devolucoes, setDevolucoes] = useState<Devolucao[]>([]);
   // Churrasco (AJUSTE_11): a ficha do evento, quando esta requisição é um.
   const [churrasco, setChurrasco] = useState<Churrasco | null>(null);
+  // Evento (AJUSTE_15): jantar ou buffet, com os cortes e as gramas por PAX.
+  const [evento, setEvento] = useState<Evento | null>(null);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
@@ -183,6 +190,7 @@ export default function DetalheRequisicao() {
     setHistorico([]);
     setDevolucoes([]);
     setChurrasco(null);
+    setEvento(null);
     setRel(null);
 
     carregarDetalhes(id);
@@ -236,10 +244,13 @@ export default function DetalheRequisicao() {
       setSignatureConferenteBase64(
         data?.assinatura_almoxarifado || location.state?.assinaturaAlmoxarifado || null,
       );
-      const [hist, devs, churr] = await Promise.all([getHistorico(reqId), getDevolucoes(reqId), getChurrasco(reqId)]);
+      const [hist, devs, churr, ev] = await Promise.all([
+        getHistorico(reqId), getDevolucoes(reqId), getChurrasco(reqId), getEvento(reqId),
+      ]);
       setHistorico(hist);
       setDevolucoes(devs);
       setChurrasco(churr);
+      setEvento(ev);
 
       // Vínculos: uma requisição pode ser complementar de outra E ter gerado a
       // sua própria complementar (ruptura em cima de ruptura). Antes só um dos
@@ -385,6 +396,40 @@ export default function DetalheRequisicao() {
   // Comprovante da entrega (WhatsApp): imagem com tudo + fotos, e um texto
   // curto de legenda. Não espera o TOTVS e não grava nada.
   const [showCompartilhar, setShowCompartilhar] = useState(false);
+  // Etiqueta A4 para a caixa (destino, quando, conteúdo). Não grava nada.
+  const [showEtiqueta, setShowEtiqueta] = useState(false);
+  const dadosEtiqueta = (): DadosEtiqueta | null => {
+    if (!req) return null;
+    const separou = req.status !== "PENDENTE";
+    // O mesmo item em mais de uma linha (ex.: item a mais depois da entrega)
+    // vira uma linha só, somada: na caixa é uma coisa só.
+    const somados = new Map<string, { nome: string; qtd: number; und: string }>();
+    for (const i of req.itens || []) {
+      const usarSeparado = separou && i.quantidade_separada != null;
+      const qtd = usarSeparado ? Number(i.quantidade_separada ?? 0) : Number(i.quantidade ?? 0);
+      if (!(qtd > 0)) continue; // não foi na caixa
+      const und = usarSeparado ? unidadeEntregue(i) : unidadeDoItem(i);
+      const chave = `${i.item_id}|${und}`;
+      const ja = somados.get(chave);
+      if (ja) ja.qtd += qtd;
+      else somados.set(chave, { nome: formatItemName(i.item?.nome), qtd, und });
+    }
+    const itens = [...somados.values()].map((s) => ({ nome: s.nome, qtd: `${formatarQtd(Math.round(s.qtd * 1000) / 1000)} ${s.und}` }));
+    const destino = churrasco
+      ? `Churrasco ${churrasco.empresa}`
+      : evento
+        ? evento.tipo === "JANTAR" && /^jantar$/i.test(evento.nome.trim()) ? "Jantar" : `${evento.tipo === "JANTAR" ? "Jantar" : "Buffet"} ${evento.nome}`
+        : req.departamento || "";
+    const ev = churrasco || evento;
+    return {
+      destino,
+      uso: ev ? textoDoUso(ev.data_evento, ev.horario, ev.pax) : "",
+      codigo: req.codigo_requisicao,
+      itens,
+      refrigerado: pareceRefrigerado(itens.map((i) => i.nome)),
+      rodape: `Almoxarifado Castelo Inn · ${req.usuario?.nome ? `para ${req.usuario.nome} · ` : ""}impresso em ${format(new Date(), "dd/MM/yyyy 'às' HH:mm")}`,
+    };
+  };
   const dadosComprovante = (): DadosComprovante | null =>
     req
       ? {
@@ -398,7 +443,13 @@ export default function DetalheRequisicao() {
           recebeuEm: req.termo_aceito_em ?? null,
           evento: churrasco
             ? { empresa: churrasco.empresa, data: churrasco.data_evento, horario: churrasco.horario, pax: churrasco.pax }
-            : null,
+            : evento
+              ? {
+                  tipo: evento.tipo === "JANTAR" ? "Jantar" : "Buffet",
+                  empresa: evento.tipo === "JANTAR" && /^jantar$/i.test(evento.nome.trim()) ? "" : evento.nome,
+                  data: evento.data_evento, horario: evento.horario, pax: evento.pax,
+                }
+              : null,
           itens: (req.itens || []).map((i) => {
             const qtd = Number(i.quantidade_separada ?? 0);
             return {
@@ -1011,6 +1062,18 @@ export default function DetalheRequisicao() {
 
   const podeExportarEImprimir = (user?.perfil === "ALMOXARIFADO") && !isPendenteOuSeparando;
 
+  // Etiqueta da caixa: do pedido até depois da entrega (cancelada, não).
+  const botaoEtiqueta = ehAlmoxarifado && req && req.status !== "CANCELADA" && (req.itens || []).length > 0 ? (
+    <button
+      type="button"
+      onClick={() => setShowEtiqueta(true)}
+      title="Imprimir etiqueta A4 para a caixa (destino e conteúdo)"
+      className="w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 rounded-lg text-sm font-medium transition-colors border text-teal-900 hover:bg-slate-100 border-slate-300 bg-white"
+    >
+      <Tag className="h-4 w-4" /> Etiqueta
+    </button>
+  ) : null;
+
   // Só se lança no TOTVS o que foi de fato entregue: cancelada e ruptura total
   // (nada saiu) não entram. Já lançada continua acessível, para desfazer.
   const podeLancar = ehAlmoxarifado && (precisaLancar(req.status) || !!req.lancado);
@@ -1134,7 +1197,13 @@ export default function DetalheRequisicao() {
             >
               <Edit2 className="h-4 w-4" /> Editar Requisição
             </Button>
+            {botaoEtiqueta}
           </div>
+        )}
+
+        {/* Separando: só a etiqueta (é quando as caixas são montadas). */}
+        {ehAlmoxarifado && req.status === "SEPARANDO" && !(podeExportarEImprimir || podeLancar) && (
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">{botaoEtiqueta}</div>
         )}
 
         {(podeExportarEImprimir || podeLancar) && (
@@ -1168,6 +1237,8 @@ export default function DetalheRequisicao() {
                 <Share2 className="h-4 w-4" /> Compartilhar
               </button>
             )}
+
+            {ehAlmoxarifado && botaoEtiqueta}
 
             {/* Lançamento no TOTVS: pendente fica âmbar, lançada fica verde.
                 Dá para saber a situação só de bater o olho no botão. */}
@@ -1223,6 +1294,9 @@ export default function DetalheRequisicao() {
           ocupado={updating}
         />
       )}
+
+      {/* Evento (jantar/buffet): os dados e os cortes com as gramas usadas. */}
+      {evento && <CartaoEvento evento={evento} />}
 
       {/* Vínculos: origem e/ou complementar. Podem existir os dois ao mesmo tempo. */}
       {rel && (
@@ -1660,6 +1734,10 @@ export default function DetalheRequisicao() {
           texto={montarComprovante(dadosComprovante()!, { curto: true })}
           nomeArquivo={`Entrega_REQ_${req.codigo_requisicao ?? req.id.slice(0, 5)}`}
         />
+      )}
+
+      {botaoEtiqueta && showEtiqueta && (
+        <EtiquetaCaixa aberto={showEtiqueta} onFechar={() => setShowEtiqueta(false)} dados={dadosEtiqueta()!} />
       )}
 
       {/* Adicionar item entregue que não estava no pedido */}

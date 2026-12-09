@@ -24,8 +24,9 @@ export const voltaDepoisDoEvento = (g: GrupoChurrasco) => g === "CARNE" || g ===
 /** Carne por pessoa (aba "QTD Carnes" da planilha). */
 export const KG_POR_PAX: Record<TipoChurrasco, number> = { PEQUENO: 0.5, GRANDE: 0.47 };
 
-export const sugestaoCarneKg = (pax: number, tipo: TipoChurrasco): number =>
-  pax > 0 ? Math.round(pax * KG_POR_PAX[tipo] * 100) / 100 : 0;
+/** kgPorPax: o do churrasco (editável, AJUSTE_15); sem ele, o do tipo. */
+export const sugestaoCarneKg = (pax: number, tipo: TipoChurrasco, kgPorPax?: number | null): number =>
+  pax > 0 ? Math.round(pax * (kgPorPax && kgPorPax > 0 ? Number(kgPorPax) : KG_POR_PAX[tipo]) * 100) / 100 : 0;
 
 /** Itens da aba MODELO, com o nome do cadastro do app. `unidade` é a preferida. */
 export type ItemDoModelo = { grupo: GrupoChurrasco; nome: string; unidade?: string };

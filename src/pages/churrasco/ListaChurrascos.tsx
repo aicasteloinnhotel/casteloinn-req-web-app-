@@ -9,6 +9,7 @@ import { formatarQtd, quantidadeDevolvida } from "@/lib/unidades";
 import { foiEntregue } from "@/lib/utils";
 import { etapaDoChurrasco, grupoDoItem, ROTULO_ETAPA, sugestaoCarneKg, type EtapaChurrasco } from "@/lib/churrasco";
 import { BOTAO_PRIMARIO, TITULO } from "@/lib/estilos";
+import { AbasTipoRequisicao } from "@/components/AbasTipoRequisicao";
 
 /** Cor da etapa: borda do cartão e pílula (as mesmas cores dos status do app). */
 const COR: Record<EtapaChurrasco, { borda: string; pilula: string }> = {
@@ -76,6 +77,8 @@ export default function ListaChurrascos() {
         </Link>
       </div>
 
+      <AbasTipoRequisicao />
+
       {semAjuste && !carregando && (
         <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
           <TriangleAlert className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
@@ -112,7 +115,7 @@ export default function ListaChurrascos() {
             const req = c.requisicao;
             const etapa = etapaDoChurrasco(req?.status || "PENDENTE", req?.lancado, c.volta_conferida_em);
             const r = resumoDoChurrasco(c);
-            const sug = sugestaoCarneKg(c.pax || 0, c.tipo);
+            const sug = sugestaoCarneKg(c.pax || 0, c.tipo, c.kg_por_pax);
             return (
               <button
                 key={c.requisicao_id}

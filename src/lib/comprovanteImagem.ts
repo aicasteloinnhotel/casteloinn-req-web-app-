@@ -4,7 +4,7 @@
 // O resto (observação, evento, quem recebeu) vai no texto da mensagem.
 // Desenhada no canvas (não é print da tela). Não grava nada.
 import { format } from "date-fns";
-import { antecedencia, type DadosComprovante } from "@/lib/comprovanteTexto";
+import { antecedencia, tituloDoEvento, type DadosComprovante } from "@/lib/comprovanteTexto";
 
 export interface DadosImagem extends DadosComprovante {
   statusTexto: string;
@@ -17,6 +17,8 @@ export interface DadosImagem extends DadosComprovante {
 
 const W = 1080;
 const P = 40;
+/** 4:5 — o mais alto que o WhatsApp mostra inteiro na conversa. */
+const ALTURA_MAX = Math.round(W * 1.25);
 const FONTE = "system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
 const COR = {
   teal900: "#134e4a",
@@ -69,7 +71,7 @@ const fotoCobrindo = (ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: n
 type Imagens = { entregou: HTMLImageElement | null; recebeu: HTMLImageElement | null; fotos: HTMLImageElement[] };
 
 /** Desenha a folha e devolve a altura usada. */
-const desenhar = (ctx: CanvasRenderingContext2D, d: DadosImagem, im: Imagens): number => {
+const desenhar = (ctx: CanvasRenderingContext2D, d: DadosImagem, im: Imagens, hFotos: number): number => {
   const fonte = (peso: number, tam: number) => (ctx.font = `${peso} ${tam}px ${FONTE}`);
   const L = W - 2 * P;
   ctx.textBaseline = "top";
@@ -84,7 +86,7 @@ const desenhar = (ctx: CanvasRenderingContext2D, d: DadosImagem, im: Imagens): n
   ctx.fillText(`CASTELO INN · REQUISIÇÃO #${d.codigo ?? "---"}`, P, 26);
   fonte(900, 40);
   ctx.fillStyle = "#ffffff";
-  const titulo = d.evento ? `Churrasco ${d.evento.empresa || ""}`.trim() : d.departamento || "Requisição";
+  const titulo = d.evento ? tituloDoEvento(d.evento) : d.departamento || "Requisição";
   ctx.fillText(caber(ctx, titulo, L), P, 54);
   fonte(700, 24);
   ctx.fillStyle = "#ccfbf1";
@@ -104,24 +106,20 @@ const desenhar = (ctx: CanvasRenderingContext2D, d: DadosImagem, im: Imagens): n
 
   let y = 156 + 28;
 
-  // Fotos: a prova mais forte, logo em cima.
+  // Fotos: a prova mais forte, logo em cima. 1 a 3 numa linha só; 4 em 2x2.
+  // A altura do bloco vem de fora: encolhe quando a folha passaria de 4:5.
   const n = im.fotos.length;
   if (n) {
     const g = 12;
-    if (n === 1) {
-      fotoCobrindo(ctx, im.fotos[0], P, y, L, 520);
-      y += 520;
-    } else if (n === 2) {
-      const w = (L - g) / 2;
-      im.fotos.forEach((f, i) => fotoCobrindo(ctx, f, P + i * (w + g), y, w, 520));
-      y += 520;
+    if (n <= 3) {
+      const w = (L - (n - 1) * g) / n;
+      im.fotos.forEach((f, i) => fotoCobrindo(ctx, f, P + i * (w + g), y, w, hFotos));
     } else {
       const w = (L - g) / 2;
-      const h = 254; // 2 linhas ≈ a altura de 1 foto: a folha não passa de 4:5
+      const h = (hFotos - g) / 2;
       im.fotos.forEach((f, i) => fotoCobrindo(ctx, f, P + (i % 2) * (w + g), y + Math.floor(i / 2) * (h + g), w, h));
-      y += Math.ceil(n / 2) * (h + g) - g;
     }
-    y += 28;
+    y += hFotos + 28;
   }
 
   // Itens: quantidade entregue + nome, em colunas.
@@ -132,7 +130,8 @@ const desenhar = (ctx: CanvasRenderingContext2D, d: DadosImagem, im: Imagens): n
   ctx.fillText(`${entregues.length} ITENS ENTREGUES`, P, y);
   y += 34;
   const cols = entregues.length <= 8 ? 1 : entregues.length <= 24 ? 2 : 3;
-  const tam = cols === 3 ? 18 : 22;
+  // Poucos itens: letra grande, para ler na prévia do WhatsApp sem abrir.
+  const tam = cols === 1 ? 30 : cols === 2 ? 22 : 18;
   const alturaLinha = tam + 12;
   const gc = 20;
   const wc = (L - (cols - 1) * gc) / cols;
@@ -204,14 +203,21 @@ export const gerarImagemComprovante = async (d: DadosImagem): Promise<Blob> => {
     ]);
     const im: Imagens = { entregou, recebeu, fotos: fotos.filter((f): f is HTMLImageElement => !!f) };
 
-    // 1ª passada num canvas de 1 px só para medir a altura.
+    // 1ª passada num canvas de 1 px só para medir a altura. Se a folha passar
+    // de 4:5, as fotos encolhem: mais alta que isso o WhatsApp corta a prévia
+    // e a pessoa precisa abrir a imagem.
     const teste = document.createElement("canvas").getContext("2d")!;
-    const altura = desenhar(teste, d, im);
+    let hFotos = im.fotos.length === 3 ? 440 : 520;
+    let altura = desenhar(teste, d, im, hFotos);
+    if (im.fotos.length && altura > ALTURA_MAX) {
+      hFotos = Math.max(260, hFotos - (altura - ALTURA_MAX));
+      altura = desenhar(teste, d, im, hFotos);
+    }
 
     const canvas = document.createElement("canvas");
     canvas.width = W;
     canvas.height = Math.round(altura);
-    desenhar(canvas.getContext("2d")!, d, im);
+    desenhar(canvas.getContext("2d")!, d, im, hFotos);
     return await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Não foi possível gerar a imagem."))), "image/jpeg", 0.88),
     );
