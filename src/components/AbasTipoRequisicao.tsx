@@ -11,7 +11,7 @@ import { ABA, ABA_ATIVA, ABA_INATIVA, ABAS } from "@/lib/estilos";
  */
 const ABAS_TIPO = [
   { rotulo: "Básica", href: "/requisicoes/nova", icone: FileText },
-  { rotulo: "Eventos", href: "/eventos", icone: UtensilsCrossed },
+  { rotulo: "Buffet", href: "/eventos", icone: UtensilsCrossed },
   { rotulo: "Churrasco", href: "/churrascos", icone: Flame },
 ];
 

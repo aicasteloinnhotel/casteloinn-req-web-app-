@@ -417,11 +417,11 @@ export default function DetalheRequisicao() {
     const itens = [...somados.values()].map((s) => ({ nome: s.nome, qtd: `${formatarQtd(Math.round(s.qtd * 1000) / 1000)} ${s.und}` }));
     // Informações da requisição (cliente, empresa...) sem o texto automático
     // que o app escreve no evento/churrasco (já está no destino e no "quando").
-    let info = infoDaObservacao(req.observacao, [/^(Churrasco|Jantar|Buffet):/i]);
+    let info = infoDaObservacao(req.observacao, [/^(Churrasco|Jantar|Buffet|Evento):/i]);
     let destino = churrasco
       ? `Churrasco ${churrasco.empresa}`
       : evento
-        ? evento.tipo === "JANTAR" && /^jantar$/i.test(evento.nome.trim()) ? "Jantar" : `${evento.tipo === "JANTAR" ? "Jantar" : "Buffet"} ${evento.nome}`
+        ? evento.tipo === "JANTAR" && /^jantar$/i.test(evento.nome.trim()) ? "Jantar" : `${evento.tipo === "JANTAR" ? "Jantar" : "Evento"} ${evento.nome}`
         : req.departamento || "";
     // Pedido do próprio almoxarifado (ex.: carne de buffet lançada à mão):
     // o destino de verdade está na observação, na primeira linha.
@@ -456,7 +456,7 @@ export default function DetalheRequisicao() {
             ? { empresa: churrasco.empresa, data: churrasco.data_evento, horario: churrasco.horario, pax: churrasco.pax }
             : evento
               ? {
-                  tipo: evento.tipo === "JANTAR" ? "Jantar" : "Buffet",
+                  tipo: evento.tipo === "JANTAR" ? "Jantar" : "Evento",
                   empresa: evento.tipo === "JANTAR" && /^jantar$/i.test(evento.nome.trim()) ? "" : evento.nome,
                   data: evento.data_evento, horario: evento.horario, pax: evento.pax,
                 }

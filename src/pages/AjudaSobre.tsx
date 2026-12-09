@@ -549,11 +549,11 @@ export default function AjudaSobre() {
                   </p>
                 </Topico>
 
-                <Topico icone={<UtensilsCrossed />} titulo="Eventos (jantar e buffet)">
+                <Topico icone={<UtensilsCrossed />} titulo="Buffet (Jantar e Eventos)">
                   <Passos>
                     <li>
-                      <strong>Nova Requisição</strong> → aba <strong>Eventos</strong> → <strong>Novo</strong>:
-                      Jantar ou Buffet, nome, data, horário, PAX e quem recebe.
+                      <strong>Nova Requisição</strong> → aba <strong>Buffet</strong> → <strong>Novo</strong>:
+                      Jantar ou Eventos, nome, data, horário, PAX e quem recebe.
                     </li>
                     <li>
                       Em <strong>Carnes</strong>, busque cada corte. Marque <strong>Vermelha/Branca</strong> e{" "}
@@ -562,7 +562,7 @@ export default function AjudaSobre() {
                       170 g s/ osso e 220 g c/ osso). Pode digitar outra.
                     </li>
                     <li>
-                      As gramas podem mudar só neste evento, em <strong>Carne por PAX</strong>. Para valer nos
+                      As gramas podem mudar só neste Evento, em <strong>Carne por PAX</strong>. Para valer nos
                       próximos, toque em <strong>Salvar como padrão</strong>.
                     </li>
                     <li>
@@ -574,7 +574,7 @@ export default function AjudaSobre() {
                     </li>
                   </Passos>
                   <p>
-                    A aba <strong>Eventos</strong> mostra só os jantares e buffets já feitos. Eles também aparecem
+                    A aba <strong>Buffet</strong> mostra só os Jantares e Eventos já feitos. Eles também aparecem
                     nas Requisições, junto com as outras.
                   </p>
                 </Topico>

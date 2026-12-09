@@ -188,7 +188,7 @@ export default function NovoEvento() {
       await salvarParametrosCarne(novos, user.id);
       setParams(novos);
       setGramas({});
-      toast.success("Gramas salvas: os próximos eventos começam com elas.");
+      toast.success("Gramas salvas: os próximos Eventos começam com elas.");
     } catch (e: any) {
       toast.error(e?.message || "Não foi possível salvar as gramas.");
     } finally {
@@ -218,10 +218,10 @@ export default function NovoEvento() {
         localStorage.removeItem(RASCUNHO);
         localStorage.setItem(DONO_DO_TIPO + tipo, dono.id);
       } catch { /* ok */ }
-      toast.success(`${tipo === "JANTAR" ? "Jantar" : "Buffet"} criado: REQ #${criada.codigo_requisicao ?? ""}.`);
+      toast.success(`${tipo === "JANTAR" ? "Jantar" : "Evento"} criado: REQ #${criada.codigo_requisicao ?? ""}.`);
       navigate(`/requisicoes/${criada.id}`);
     } catch (e: any) {
-      toast.error(e?.message || "Não foi possível criar o evento.");
+      toast.error(e?.message || "Não foi possível criar o Evento.");
     } finally {
       setEnviando(false);
     }
@@ -241,7 +241,7 @@ export default function NovoEvento() {
           className="rounded-full bg-slate-100 hover:bg-slate-200 text-teal-900 shrink-0">
           <ArrowLeft className="h-5 w-5" />
         </Button>
-        <h1 className={`${TITULO} min-w-0 flex-1`}>Novo evento</h1>
+        <h1 className={`${TITULO} min-w-0 flex-1`}>Novo Buffet</h1>
       </div>
 
       {/* EVENTO */}
@@ -255,7 +255,7 @@ export default function NovoEvento() {
           ))}
         </div>
         <div>
-          <label htmlFor="ev-nome" className={ROTULO}>{tipo === "JANTAR" ? "Nome" : "Nome do buffet"}</label>
+          <label htmlFor="ev-nome" className={ROTULO}>{tipo === "JANTAR" ? "Nome" : "Nome do Evento"}</label>
           <input id="ev-nome" value={nome} onChange={(e) => setNome(e.target.value)}
             placeholder={tipo === "JANTAR" ? "JANTAR" : "Ex.: Ouro Fino · Sala Tulipa"}
             className={`${CAMPO} w-full px-3 text-base sm:text-sm`} />
@@ -334,7 +334,7 @@ export default function NovoEvento() {
                 <div className="flex items-start gap-2">
                   <p className="flex-1 min-w-0 pt-1.5 text-sm font-bold text-slate-800 [overflow-wrap:anywhere]">{nomeCorte}</p>
                   <Button variant="ghost" size="icon" onClick={() => setCortes((cs) => cs.filter((x) => x.item.id !== c.item.id))}
-                    aria-label={`Tirar ${nomeCorte}`} title="Tirar do evento"
+                    aria-label={`Tirar ${nomeCorte}`} title="Tirar do Evento"
                     className="h-8 w-8 shrink-0 text-red-500 hover:text-red-700 hover:bg-red-50">
                     <Trash2 className="h-4 w-4" />
                   </Button>
@@ -458,8 +458,8 @@ export default function NovoEvento() {
           {kgTotal > 0 && <span className="font-medium text-slate-500"> · {formatarQtd(kgTotal)} kg de carne</span>}
         </p>
         <Button onClick={criar} disabled={!podeCriar} className={`${BOTAO_PRIMARIO} shadow-none`}
-          title={!nomeFinal ? "Informe o nome do buffet" : !dono ? "Escolha quem recebe" : cortesValendo.length + outrosValendo.length === 0 ? "Adicione uma carne" : undefined}>
-          <Send className="h-4 w-4" /> {enviando ? "Criando..." : "Criar evento"}
+          title={!nomeFinal ? "Informe o nome do Evento" : !dono ? "Escolha quem recebe" : cortesValendo.length + outrosValendo.length === 0 ? "Adicione uma carne" : undefined}>
+          <Send className="h-4 w-4" /> {enviando ? "Criando..." : tipo === "JANTAR" ? "Criar Jantar" : "Criar Evento"}
         </Button>
       </div>
     </div>

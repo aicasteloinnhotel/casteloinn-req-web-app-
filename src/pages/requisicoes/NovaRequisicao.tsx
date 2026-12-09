@@ -54,6 +54,11 @@ export default function NovaRequisicao() {
   // Cronograma: solicitante só pede nos dias marcados no cadastro dele.
   // O almoxarifado não tem trava (pode lançar pela pessoa numa urgência).
   const dias = useDiasPedido();
+  // Tentou abrir Nova Requisição fora do dia: bipe de erro junto com o aviso.
+  const bloqueadoHoje = !isEditMode && !dias.podeHoje;
+  useEffect(() => {
+    if (bloqueadoHoje) playSound("bloqueio");
+  }, [bloqueadoHoje]);
 
   // Busca: o que foi digitado, a lista inteira aberta pelo botão, o material
   // aberto para escolher quantidade e unidade.
@@ -306,6 +311,7 @@ export default function NovaRequisicao() {
 
   const handleSubmit = async () => {
     if (!isEditMode && !dias.podeAgora()) {
+      playSound("bloqueio");
       toast.error(
         dias.motivo === "LIMITE" && dias.limite
           ? `Requisição de hoje já feita (${textoDoLimite(dias.limite)}).`
@@ -409,11 +415,11 @@ export default function NovaRequisicao() {
   if (!isEditMode && !dias.podeHoje) {
     return (
       <div className="max-w-md mx-auto text-center py-16 space-y-4">
-        <div className="w-14 h-14 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto">
-          <CalendarX2 className="w-7 h-7 text-amber-600" />
+        <div className="tremer w-16 h-16 rounded-full bg-red-50 border-2 border-red-200 flex items-center justify-center mx-auto">
+          <CalendarX2 className="w-8 h-8 text-red-600" />
         </div>
-        <p className="font-bold text-slate-800">
-          {dias.motivo === "LIMITE" ? "Requisição de hoje já feita" : "Hoje não é dia de pedido"}
+        <p className="text-lg font-black text-red-700">
+          {dias.motivo === "LIMITE" ? "Você já fez a requisição de hoje" : "Hoje você não pode pedir"}
         </p>
         <p className="text-sm text-slate-600">
           {dias.motivo === "LIMITE" && dias.limite ? (

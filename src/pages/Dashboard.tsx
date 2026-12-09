@@ -3,7 +3,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { CalendarCheck2, CalendarX2, ChevronRight, HelpCircle, Plus } from "lucide-react";
+import { CalendarCheck2, CalendarX2, ChevronRight, HelpCircle, Lock, Plus } from "lucide-react";
+import { playSound } from "@/lib/sounds";
 import { textoDoLimite, useDiasPedido } from "@/hooks/useDiasPedido";
 import { Button } from "@/components/ui/button";
 import { RequisicaoCard, CabecalhoDaTabela } from "@/components/RequisicaoCard";
@@ -23,6 +24,8 @@ export default function Dashboard() {
   const { user } = useAuth();
   const { bloqueio } = useBloqueio();
   const dias = useDiasPedido();
+  // Toques no botão trancado: cada um refaz a tremida do aviso.
+  const [tentativas, setTentativas] = useState(0);
 
   // Load all for ALMOXARIFADO
   const { reqs, loading, updating, lastUpdated, atualizarManualmente } =
@@ -56,24 +59,36 @@ export default function Dashboard() {
               Requisições pausadas · {bloqueio.motivo || "inventário em andamento"}
             </p>
           ) : !dias.podeHoje ? (
-            <div className="rounded-lg bg-white/10 border border-white/20 px-3 py-2.5 flex items-start gap-2.5">
-              <CalendarX2 className="h-5 w-5 text-amber-200 shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <p className="text-sm font-black leading-tight">
-                  {dias.motivo === "LIMITE" ? "Requisição de hoje já feita" : "Hoje não é dia de pedido"}
-                </p>
-                <p className="text-xs text-teal-100/90 leading-snug mt-0.5">
-                  {dias.motivo === "LIMITE" && dias.limite ? (
-                    <>Limite: {textoDoLimite(dias.limite)}</>
-                  ) : (
-                    <>
-                      Seus dias: {dias.resumo}
-                      {dias.proximo && <> · próximo: <strong className="text-white">{dias.proximo}</strong></>}
-                    </>
-                  )}
-                </p>
+            <>
+              {/* Aviso claro + botão trancado: se tocar, bipe de erro e tremida. */}
+              <div key={tentativas} className={`rounded-lg bg-white border-2 border-red-300 px-3 py-2.5 flex items-start gap-2.5 ${tentativas ? "tremer" : ""}`}>
+                <CalendarX2 className="h-6 w-6 text-red-600 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="text-base font-black leading-tight text-red-700">
+                    {dias.motivo === "LIMITE" ? "Você já fez a requisição de hoje" : "Hoje você não pode pedir"}
+                  </p>
+                  <p className="text-xs text-slate-600 leading-snug mt-0.5">
+                    {dias.motivo === "LIMITE" && dias.limite ? (
+                      <>Limite: {textoDoLimite(dias.limite)}</>
+                    ) : (
+                      <>
+                        Seus dias: <strong className="text-slate-800">{dias.resumo}</strong>
+                        {dias.proximo && <> · próximo: <strong className="text-slate-800">{dias.proximo}</strong></>}
+                      </>
+                    )}
+                    {" "}· Urgência: fale com o almoxarifado.
+                  </p>
+                </div>
               </div>
-            </div>
+              <Button
+                type="button"
+                onClick={() => { playSound("bloqueio"); setTentativas((n) => n + 1); }}
+                aria-disabled="true"
+                className="w-full h-11 bg-white/15 text-teal-100/80 hover:bg-white/15 font-bold border border-white/20 cursor-not-allowed"
+              >
+                <Lock className="h-4 w-4 mr-1.5" /> Nova Requisição
+              </Button>
+            </>
           ) : (
             <>
               {dias.temRegra && (

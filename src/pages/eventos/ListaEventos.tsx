@@ -62,7 +62,7 @@ export default function ListaEventos() {
   return (
     <div className="max-w-4xl mx-auto space-y-4">
       <div className="flex items-start justify-between gap-3">
-        <h1 className={TITULO}>Eventos</h1>
+        <h1 className={TITULO}>Buffet</h1>
         <Link to="/eventos/novo">
           <Button className={BOTAO_PRIMARIO} disabled={semAjuste}>
             <Plus className="h-4 w-4 mr-1.5" /> Novo
@@ -75,7 +75,7 @@ export default function ListaEventos() {
       {semAjuste && !carregando && (
         <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
           <TriangleAlert className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
-          O evento ainda não existe no banco. Rode o script AJUSTE_15 no Supabase.
+          O Buffet ainda não existe no banco. Rode o script AJUSTE_15 no Supabase.
         </p>
       )}
 
@@ -95,7 +95,7 @@ export default function ListaEventos() {
       ) : visiveis.length === 0 ? (
         !semAjuste && (
           <div className="text-center py-10 px-4 bg-slate-50 rounded-xl border border-dashed border-slate-200/80">
-            <p className="text-slate-700 font-medium">Nenhum evento ainda.</p>
+            <p className="text-slate-700 font-medium">Nenhum Jantar ou Evento ainda.</p>
           </div>
         )
       ) : (

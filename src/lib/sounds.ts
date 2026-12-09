@@ -1,4 +1,4 @@
-export type SoundType = 'start' | 'check' | 'finish' | 'cancel' | 'notification';
+export type SoundType = 'start' | 'check' | 'finish' | 'cancel' | 'notification' | 'bloqueio';
 
 /**
  * Um único AudioContext para todo o app.
@@ -37,7 +37,24 @@ export const playSound = (type: SoundType) => {
 
     const now = ctx.currentTime;
 
-    if (type === 'check') {
+    if (type === 'bloqueio') {
+      // "Não pode": dois bipes graves e ásperos (BÉÉ-BÉÉ) + vibração no celular.
+      try { navigator.vibrate?.([180, 90, 180]); } catch { /* sem vibração */ }
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.linearRampToValueAtTime(180, now + 0.48);
+      gainNode.gain.setValueAtTime(0.0001, now);
+      gainNode.gain.exponentialRampToValueAtTime(0.18, now + 0.02);
+      gainNode.gain.setValueAtTime(0.18, now + 0.18);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      gainNode.gain.setValueAtTime(0.0001, now + 0.27);
+      gainNode.gain.exponentialRampToValueAtTime(0.18, now + 0.29);
+      gainNode.gain.setValueAtTime(0.18, now + 0.45);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
+      osc.start(now);
+      osc.stop(now + 0.52);
+    }
+    else if (type === 'check') {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(600, now);
       osc.frequency.exponentialRampToValueAtTime(1200, now + 0.1);

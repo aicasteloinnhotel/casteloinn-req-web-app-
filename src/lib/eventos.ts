@@ -14,10 +14,14 @@ export type CorCarne = "VERMELHA" | "BRANCA";
 
 export const TIPOS_EVENTO: { tipo: TipoEvento; rotulo: string }[] = [
   { tipo: "JANTAR", rotulo: "Jantar" },
-  { tipo: "BUFFET", rotulo: "Buffet" },
+  { tipo: "BUFFET", rotulo: "Eventos" },
 ];
 
-export const rotuloDoTipo = (t: string | null | undefined) => (t === "JANTAR" ? "Jantar" : "Buffet");
+/**
+ * Nome na tela. No banco o tipo continua BUFFET; para o usuário a aba se
+ * chama "Buffet" (jantar + eventos) e o tipo BUFFET aparece como "Evento".
+ */
+export const rotuloDoTipo = (t: string | null | undefined) => (t === "JANTAR" ? "Jantar" : "Evento");
 
 /** kg por PAX de cada tipo de carne (tabela parametros_carne). */
 export type ParametrosCarne = {

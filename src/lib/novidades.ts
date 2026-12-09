@@ -45,19 +45,20 @@ export const VERSOES: Versao[] = [
   {
     versao: "1.19",
     data: "09/12/2026",
-    titulo: "Eventos e gramas por PAX",
+    titulo: "Buffet e gramas por PAX",
+    tituloTodos: "Aviso do dia de pedido",
     mudancas: [
       {
         tipo: "novo",
         publico: "almoxarifado",
         texto:
-          "Nova Requisição com três tipos: Básica, Eventos (jantar e buffet) e Churrasco. As abas Eventos e Churrasco mostram só os já feitos e o botão de criar; todos continuam nas Requisições. O menu Churrascos saiu.",
+          "Nova Requisição com três tipos: Básica, Buffet (Jantar e Eventos) e Churrasco. As abas Buffet e Churrasco mostram só os já feitos e o botão de criar; todos continuam nas Requisições. O menu Churrascos saiu.",
       },
       {
         tipo: "novo",
         publico: "almoxarifado",
         texto:
-          "Eventos: escolha os cortes como carne vermelha ou branca, com ou sem osso, e o app calcula PAX × gramas por PAX (como na planilha de eventos). Dá para incluir outro item quando precisar.",
+          "Buffet: escolha os cortes como carne vermelha ou branca, com ou sem osso, e o app calcula PAX × gramas por PAX (como na planilha de eventos). Dá para incluir outro item quando precisar.",
       },
       {
         tipo: "melhoria",
@@ -70,6 +71,11 @@ export const VERSOES: Versao[] = [
         publico: "almoxarifado",
         texto:
           "Botão Etiqueta na requisição: imprime uma folha A4 com destino, dia e conteúdo em letras grandes para colar na caixa. Pode ser uma folha com tudo ou uma por item.",
+      },
+      {
+        tipo: "melhoria",
+        texto:
+          "Fora do seu dia de pedido, o início mostra em vermelho que hoje você não pode pedir e quais são os seus dias. Se tentar, o app apita.",
       },
     ],
   },
