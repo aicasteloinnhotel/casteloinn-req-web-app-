@@ -16,6 +16,7 @@ const ROTULO = "text-[11px] font-bold text-slate-700 uppercase tracking-wider mb
 export function EtiquetaCaixa({ aberto, onFechar, dados }: { aberto: boolean; onFechar: () => void; dados: DadosEtiqueta }) {
   const [destino, setDestino] = useState("");
   const [uso, setUso] = useState("");
+  const [info, setInfo] = useState("");
   const [marcados, setMarcados] = useState<boolean[]>([]);
   const [umaPorItem, setUmaPorItem] = useState(false);
   const [refrigerado, setRefrigerado] = useState(false);
@@ -26,6 +27,7 @@ export function EtiquetaCaixa({ aberto, onFechar, dados }: { aberto: boolean; on
     if (!aberto) return;
     setDestino(dados.destino);
     setUso(dados.uso || "");
+    setInfo(dados.info || "");
     setMarcados(dados.itens.map(() => true));
     setUmaPorItem(false);
     setRefrigerado(!!dados.refrigerado);
@@ -37,7 +39,7 @@ export function EtiquetaCaixa({ aberto, onFechar, dados }: { aberto: boolean; on
     if (itens.length === 0) return;
     setGerando(true);
     try {
-      const doc = await gerarEtiqueta({ ...dados, destino, uso, refrigerado, itens }, umaPorItem);
+      const doc = await gerarEtiqueta({ ...dados, destino, uso, info, refrigerado, itens }, umaPorItem);
       imprimirPdf(doc);
     } catch {
       toast.error("Não foi possível gerar a etiqueta.");
@@ -69,6 +71,12 @@ export function EtiquetaCaixa({ aberto, onFechar, dados }: { aberto: boolean; on
             <label htmlFor="et-uso" className={ROTULO}>Quando</label>
             <input id="et-uso" value={uso} onChange={(e) => setUso(e.target.value)} placeholder="Ex.: QUA 10/12 · 19H"
               className={`${CAMPO} w-full px-3 text-base sm:text-sm uppercase`} />
+          </div>
+          <div>
+            <label htmlFor="et-info" className={ROTULO}>Informações</label>
+            <textarea id="et-info" value={info} onChange={(e) => setInfo(e.target.value)} rows={3}
+              placeholder="Cliente, empresa, observação..."
+              className={`${CAMPO.replace("h-11", "")} w-full px-3 py-2 text-base sm:text-sm uppercase resize-none`} />
           </div>
           <div>
             <span className={ROTULO}>Nesta caixa</span>

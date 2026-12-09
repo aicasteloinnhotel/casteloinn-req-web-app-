@@ -585,15 +585,15 @@ export default function AjudaSobre() {
                       Na requisição, toque em <strong>Etiqueta</strong> (aparece do pedido até depois da entrega).
                     </li>
                     <li>
-                      Confira o <strong>Destino</strong> e o <strong>Quando</strong> (já vêm preenchidos no evento e
-                      no churrasco) e desmarque o que não vai nesta caixa.
+                      Confira <strong>Destino</strong>, <strong>Quando</strong> e <strong>Informações</strong>{" "}
+                      (cliente, empresa: vêm da observação da requisição) e desmarque o que não vai nesta caixa.
                     </li>
                     <li>
                       <strong>Uma folha por item</strong> imprime uma folha para cada caixa.{" "}
                       <strong>Manter refrigerado</strong> já vem marcado para carnes e frios.
                     </li>
                   </Passos>
-                  <p>Folha deitada, preto e branco. É só imprimir e colar com fita.</p>
+                  <p>Folha deitada, só contorno (gasta pouca tinta). É só imprimir e colar com fita.</p>
                 </Topico>
 
                 <Topico icone={<PackageMinus />} titulo="Devolução e item a mais depois da entrega">

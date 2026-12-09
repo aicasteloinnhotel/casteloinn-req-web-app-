@@ -31,7 +31,7 @@ import {
 } from "@/services/api";
 import { CartaoEvento } from "@/components/CartaoEvento";
 import { EtiquetaCaixa } from "@/components/EtiquetaCaixa";
-import { pareceRefrigerado, textoDoUso, type DadosEtiqueta } from "@/lib/etiqueta";
+import { infoDaObservacao, pareceRefrigerado, textoDoUso, type DadosEtiqueta } from "@/lib/etiqueta";
 import { ObservacaoDestaque } from "@/components/ObservacaoDestaque";
 import { playSound } from "@/lib/sounds";
 import { imprimirPdf } from "@/lib/imprimir";
@@ -415,14 +415,25 @@ export default function DetalheRequisicao() {
       else somados.set(chave, { nome: formatItemName(i.item?.nome), qtd, und });
     }
     const itens = [...somados.values()].map((s) => ({ nome: s.nome, qtd: `${formatarQtd(Math.round(s.qtd * 1000) / 1000)} ${s.und}` }));
-    const destino = churrasco
+    // Informações da requisição (cliente, empresa...) sem o texto automático
+    // que o app escreve no evento/churrasco (já está no destino e no "quando").
+    let info = infoDaObservacao(req.observacao, [/^(Churrasco|Jantar|Buffet):/i]);
+    let destino = churrasco
       ? `Churrasco ${churrasco.empresa}`
       : evento
         ? evento.tipo === "JANTAR" && /^jantar$/i.test(evento.nome.trim()) ? "Jantar" : `${evento.tipo === "JANTAR" ? "Jantar" : "Buffet"} ${evento.nome}`
         : req.departamento || "";
+    // Pedido do próprio almoxarifado (ex.: carne de buffet lançada à mão):
+    // o destino de verdade está na observação, na primeira linha.
+    if (!churrasco && !evento && /almox/i.test(destino) && info) {
+      const [primeira, ...resto] = info.split("\n");
+      destino = primeira;
+      info = resto.join("\n");
+    }
     const ev = churrasco || evento;
     return {
       destino,
+      info,
       uso: ev ? textoDoUso(ev.data_evento, ev.horario, ev.pax) : "",
       codigo: req.codigo_requisicao,
       itens,
