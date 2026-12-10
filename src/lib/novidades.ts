@@ -77,6 +77,17 @@ export const VERSOES: Versao[] = [
         texto:
           "Fora do seu dia de pedido, o início mostra em vermelho que hoje você não pode pedir e quais são os seus dias. Se tentar, o app apita.",
       },
+      {
+        tipo: "melhoria",
+        texto:
+          "No celular, criar, editar e ver a requisição ficou em forma de lista, com uma linha por item.",
+      },
+      {
+        tipo: "novo",
+        publico: "almoxarifado",
+        texto:
+          "Na separação, o lápis do item ganhou o botão Remover: tira o que foi pedido por engano, sem contar como ruptura.",
+      },
     ],
   },
   {

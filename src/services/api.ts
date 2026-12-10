@@ -683,11 +683,14 @@ export const addRequisicaoItem = async (item: Omit<RequisicaoItem, "id">) => {
 
 export const deleteRequisicaoItem = async (id: string) => {
   if (!hasSupabaseKeys) return;
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("requisicao_itens")
     .delete()
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) throw error;
+  // Sem permissão o banco não dá erro, só não apaga nada.
+  if (!data || data.length === 0) throw new Error("o banco não removeu o item");
 };
 
 

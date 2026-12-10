@@ -103,7 +103,7 @@ export function ObservacaoDestaque({
       role="note"
       aria-label="Observação"
       className={`rounded-xl border-2 border-amber-300 bg-amber-50 ${
-        compacto ? "px-3 py-2 max-h-28 overflow-y-auto overscroll-contain" : "p-4"
+        compacto ? "px-3 py-2 max-h-28 overflow-y-auto overscroll-contain" : "px-3 py-2 sm:p-4"
       } ${className}`}
     >
       <div className="flex items-center justify-between gap-2">
@@ -122,7 +122,7 @@ export function ObservacaoDestaque({
       </div>
       <p
         className={`mt-1 whitespace-pre-line [overflow-wrap:anywhere] font-semibold text-amber-950 ${
-          compacto ? "text-sm leading-snug" : "text-base leading-relaxed"
+          compacto ? "text-sm leading-snug" : "text-sm sm:text-base leading-snug sm:leading-relaxed"
         }`}
       >
         {texto}

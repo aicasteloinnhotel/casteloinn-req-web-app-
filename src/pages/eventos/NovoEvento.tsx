@@ -18,7 +18,7 @@ import { ABA, ABA_ATIVA, ABA_INATIVA, BOTAO_PRIMARIO, CAMPO, SELETOR, TITULO } f
 
 const LISTA = "bg-white rounded-xl border border-slate-200 shadow-lg shadow-slate-200/50 overflow-hidden divide-y divide-slate-100";
 const ROTULO = "text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1 block";
-const CAIXA = "rounded-xl border border-slate-200 bg-white p-4 shadow-lg shadow-slate-200/50";
+const CAIXA = "rounded-xl border border-slate-200 bg-white p-3 sm:p-4 shadow-lg shadow-slate-200/50";
 const RASCUNHO = "evento_rascunho_v1";
 const DONO_DO_TIPO = "evento_dono_"; // + JANTAR / BUFFET: quem recebeu da última vez
 
@@ -310,7 +310,7 @@ export default function NovoEvento() {
                   onChange={(e) => setGramas((g) => ({ ...g, [chave]: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
                   placeholder={String(paraGramas(params[chave]))}
                   aria-label={`${rotulo}: gramas por PAX`}
-                  className={`${CAMPO} h-10 w-full pl-2 pr-6 text-right text-base font-black placeholder:text-slate-500 tabular-nums`} />
+                  className={`${CAMPO} !h-9 w-full pl-2 pr-6 text-right text-base font-black placeholder:text-slate-500 tabular-nums`} />
                 <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">g</span>
               </span>
             </label>
@@ -330,7 +330,7 @@ export default function NovoEvento() {
             const g = paraGramas(kgDe(chaveDe(c.cor, c.osso)));
             const nomeCorte = formatItemName(c.item.nome);
             return (
-              <div key={c.item.id} className={`px-3 py-2.5 space-y-2 ${qtdDoCorte(c) > 0 ? "bg-teal-50/50" : ""}`}>
+              <div key={c.item.id} className={`px-3 py-1.5 space-y-1.5 ${qtdDoCorte(c) > 0 ? "bg-teal-50/50" : ""}`}>
                 <div className="flex items-start gap-2">
                   <p className="flex-1 min-w-0 pt-1.5 text-sm font-bold text-slate-800 [overflow-wrap:anywhere]">{nomeCorte}</p>
                   <Button variant="ghost" size="icon" onClick={() => setCortes((cs) => cs.filter((x) => x.item.id !== c.item.id))}
@@ -340,7 +340,7 @@ export default function NovoEvento() {
                   </Button>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <div role="radiogroup" aria-label={`Tipo de carne de ${nomeCorte}`} className="flex h-9 p-0.5 bg-slate-100 rounded-lg border border-slate-200">
+                  <div role="radiogroup" aria-label={`Tipo de carne de ${nomeCorte}`} className="flex h-8 p-0.5 bg-slate-100 rounded-lg border border-slate-200">
                     {(["VERMELHA", "BRANCA"] as CorCarne[]).map((cor) => (
                       <button key={cor} type="button" role="radio" aria-checked={c.cor === cor} onClick={() => mudarCorte(c.item.id, { cor })}
                         className={`${ABA} px-1 text-xs whitespace-nowrap ${c.cor === cor ? ABA_ATIVA : ABA_INATIVA}`}>
@@ -348,7 +348,7 @@ export default function NovoEvento() {
                       </button>
                     ))}
                   </div>
-                  <div role="radiogroup" aria-label={`Osso de ${nomeCorte}`} className="flex h-9 p-0.5 bg-slate-100 rounded-lg border border-slate-200">
+                  <div role="radiogroup" aria-label={`Osso de ${nomeCorte}`} className="flex h-8 p-0.5 bg-slate-100 rounded-lg border border-slate-200">
                     {[false, true].map((osso) => (
                       <button key={String(osso)} type="button" role="radio" aria-checked={c.osso === osso} onClick={() => mudarCorte(c.item.id, { osso })}
                         className={`${ABA} px-1 text-xs whitespace-nowrap ${c.osso === osso ? ABA_ATIVA : ABA_INATIVA}`}>
@@ -377,10 +377,10 @@ export default function NovoEvento() {
                       onFocus={(e) => e.target.select()}
                       placeholder="0"
                       aria-label={`Quantidade de ${nomeCorte}`}
-                      className={`${CAMPO} h-9 w-20 px-2 text-center text-base font-black tabular-nums`}
+                      className={`${CAMPO} !h-9 w-20 px-2 text-center text-base font-black tabular-nums`}
                     />
                     <select value={c.unidade} onChange={(e) => mudarCorte(c.item.id, { unidade: e.target.value })}
-                      aria-label={`Unidade de ${nomeCorte}`} className={`${SELETOR} h-9 w-[4.25rem] px-2`}>
+                      aria-label={`Unidade de ${nomeCorte}`} className={`${SELETOR} !h-9 w-[4.25rem] !px-2`}>
                       {opcoesDeUnidade(c.item, c.unidade).map((u) => <option key={u} value={u}>{u}</option>)}
                     </select>
                   </div>
@@ -411,15 +411,15 @@ export default function NovoEvento() {
             {outros.map((o) => {
               const nomeItem = formatItemName(o.item.nome);
               return (
-                <div key={o.item.id} className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.25rem_2.25rem] items-center gap-1.5 pl-3 pr-1.5 py-2">
-                  <label htmlFor={`outro-${o.item.id}`} className="min-w-0 text-sm font-bold text-slate-800 [overflow-wrap:anywhere]">{nomeItem}</label>
+                <div key={o.item.id} className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.25rem_2.25rem] items-center gap-1.5 pl-3 pr-1 py-1 sm:py-1.5">
+                  <label htmlFor={`outro-${o.item.id}`} className="min-w-0 text-[13px] sm:text-sm leading-tight font-bold text-slate-800 [overflow-wrap:anywhere]">{nomeItem}</label>
                   <input id={`outro-${o.item.id}`} type="text" inputMode="decimal" autoComplete="off" value={o.qtd}
                     onChange={(e) => setOutros((os) => os.map((x) => (x.item.id === o.item.id ? { ...x, qtd: e.target.value.replace(/[^\d.,]/g, "") } : x)))}
                     onFocus={(e) => e.target.select()} placeholder="0" aria-label={`Quantidade de ${nomeItem}`}
-                    className={`${CAMPO} w-full px-2 text-center text-base font-black tabular-nums`} />
+                    className={`${CAMPO} !h-9 w-full px-1 text-center text-base font-black tabular-nums`} />
                   <select value={o.unidade}
                     onChange={(e) => setOutros((os) => os.map((x) => (x.item.id === o.item.id ? { ...x, unidade: e.target.value } : x)))}
-                    aria-label={`Unidade de ${nomeItem}`} className={`${SELETOR} w-full px-2`}>
+                    aria-label={`Unidade de ${nomeItem}`} className={`${SELETOR} !h-9 w-full !px-1.5`}>
                     {opcoesDeUnidade(o.item, o.unidade).map((u) => <option key={u} value={u}>{u}</option>)}
                   </select>
                   <Button variant="ghost" size="icon" onClick={() => setOutros((os) => os.filter((x) => x.item.id !== o.item.id))}

@@ -1171,8 +1171,8 @@ export default function DetalheRequisicao() {
   };
 
   return (
-    <div className="space-y-6 max-w-3xl mx-auto pb-10 print:p-0 print:max-w-none">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden border-b pb-4">
+    <div className="space-y-3 sm:space-y-6 max-w-3xl mx-auto pb-10 print:p-0 print:max-w-none">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 print:hidden border-b pb-3 sm:pb-4">
         <div className="flex items-center gap-3">
           <Button
             variant="ghost"
@@ -1201,12 +1201,12 @@ export default function DetalheRequisicao() {
         {/* No topo, o editar só para o almoxarifado. Quem pediu tem as ações
             embaixo, grandes e separadas (ver "Ações" no fim da coluna). */}
         {req.status === "PENDENTE" && ehAlmoxarifado && (
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+          <div className="grid grid-cols-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:flex sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
             <Button
               onClick={() => navigate(`/requisicoes/${req.id}/editar`)}
               className="bg-teal-600 hover:bg-teal-700 text-white w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 rounded-lg text-sm font-medium transition-colors"
             >
-              <Edit2 className="h-4 w-4" /> Editar Requisição
+              <Edit2 className="h-4 w-4" /> Editar
             </Button>
             {botaoEtiqueta}
           </div>
@@ -1214,11 +1214,11 @@ export default function DetalheRequisicao() {
 
         {/* Separando: só a etiqueta (é quando as caixas são montadas). */}
         {ehAlmoxarifado && req.status === "SEPARANDO" && !(podeExportarEImprimir || podeLancar) && (
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">{botaoEtiqueta}</div>
+          <div className="grid grid-cols-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:flex sm:flex-row sm:items-center gap-2 w-full sm:w-auto">{botaoEtiqueta}</div>
         )}
 
         {(podeExportarEImprimir || podeLancar) && (
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+          <div className="grid grid-cols-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:flex sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
             {/* Imprimir só depois de lançar no TOTVS. Antes disso o botão
                 aparece apagado; tocar nele explica e abre o lançamento. */}
             {podeExportarEImprimir && (
@@ -1335,13 +1335,13 @@ export default function DetalheRequisicao() {
         </div>
       )}
 
-      <div className="grid md:grid-cols-3 gap-6">
-        <div className="md:col-span-2 space-y-6">
-          <Card className="print:shadow-none print:border-black border-none shadow-xl shadow-slate-200/60 border-slate-200/60 bg-teal-50/50">
-            <CardContent className="p-4 sm:p-6 pb-2">
-              <div className="flex justify-between items-start mb-4">
+      <div className="grid md:grid-cols-3 gap-4 sm:gap-6">
+        <div className="md:col-span-2 space-y-4 sm:space-y-6 min-w-0">
+          <Card className="print:shadow-none print:border-black border-none shadow-xl shadow-slate-200/60 border-slate-200/60 bg-teal-50/50 max-sm:py-0">
+            <CardContent className="px-3 py-2.5 text-sm sm:text-base sm:p-6 sm:pb-2">
+              <div className="flex justify-between items-start gap-2 mb-2 sm:mb-4">
                 <div>
-                  <p className="text-xs text-slate-700 uppercase tracking-wider font-semibold">
+                  <p className="text-[10px] sm:text-xs text-slate-600 uppercase tracking-wider font-semibold">
                     Status
                   </p>
                   <div className="flex flex-wrap items-center gap-2 mt-1">
@@ -1384,7 +1384,7 @@ export default function DetalheRequisicao() {
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-xs text-slate-700 uppercase tracking-wider font-semibold">
+                  <p className="text-[10px] sm:text-xs text-slate-600 uppercase tracking-wider font-semibold">
                     Data
                   </p>
                   <p className="font-medium text-slate-700">
@@ -1392,9 +1392,9 @@ export default function DetalheRequisicao() {
                   </p>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4 border-t pt-4 border-teal-100">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 border-t pt-2 sm:pt-4 border-teal-100">
                 <div>
-                  <p className="text-xs text-slate-700 uppercase tracking-wider font-semibold">
+                  <p className="text-[10px] sm:text-xs text-slate-600 uppercase tracking-wider font-semibold">
                     Solicitante
                   </p>
                   <p className="font-medium text-slate-800">
@@ -1402,7 +1402,7 @@ export default function DetalheRequisicao() {
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-700 uppercase tracking-wider font-semibold">
+                  <p className="text-[10px] sm:text-xs text-slate-600 uppercase tracking-wider font-semibold">
                     Departamento
                   </p>
                   <p className="font-medium text-slate-800">
@@ -1413,11 +1413,11 @@ export default function DetalheRequisicao() {
             </CardContent>
           </Card>
 
-          <div className="space-y-4">
-            <h3 className="font-bold text-teal-900 text-lg border-b pb-2 flex justify-between items-center">
+          <div className="space-y-2 sm:space-y-4">
+            <h3 className="font-bold text-teal-900 text-base sm:text-lg flex justify-between items-center">
               Itens Solicitados
               <div className="flex items-center gap-3">
-                <span className="bg-teal-100 text-slate-800 text-sm px-2 py-1 rounded-full">
+                <span className="bg-teal-100 text-slate-800 text-xs sm:text-sm px-2 py-0.5 rounded-full">
                   {req.itens?.length || 0}
                 </span>
 
@@ -1426,31 +1426,32 @@ export default function DetalheRequisicao() {
 
 
 
-            <div className="space-y-3">
+            {/* Uma lista só, uma linha por item (antes, um cartão para cada). */}
+            <div className="bg-white border border-slate-200/80 rounded-xl shadow-lg shadow-slate-200/50 overflow-hidden divide-y divide-slate-100">
               {req.itens?.map((prod) => {
                 const devsDaLinha = devolucoes.filter((d) => d.requisicao_item_id === prod.id);
                 const voltou = quantidadeDevolvida(prod);
                 return (
                 <div
                   key={prod.id}
-                  className="p-4 bg-white border border-slate-200/80 rounded-xl shadow-lg shadow-slate-200/50"
+                  className="px-3 py-1.5 sm:px-4 sm:py-3"
                 >
                 {/* O nome tem largura mínima garantida (12rem): com Solicitado,
                     Entregue, Excedente e Voltou lado a lado, as caixas tomavam
                     a linha e o nome quebrava letra por letra ("FI / LE / DE...").
                     Sem espaço, as caixas descem para a linha de baixo. */}
-                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-                  <div className="flex-1 basis-48 min-w-[12rem]">
-                    <p className="font-bold text-slate-800 text-sm sm:text-base break-words">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 sm:gap-x-4 gap-y-1 sm:gap-y-3">
+                  <div className="flex-1 basis-40 min-w-[10rem] sm:min-w-[12rem]">
+                    <p className="font-bold text-slate-800 text-[13px] leading-tight sm:text-base break-words">
                       {formatItemName(prod.item?.nome)}
                     </p>
                   </div>
                   {/* flex-wrap: com Solicitado, Entregue, Ruptura e Voltou são
                       quatro caixas, e no celular de 360px não cabem numa linha. */}
-                  <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 sm:gap-x-6 ml-auto">
-                      <div className="text-center">
-                        <p className="text-[10px] font-bold text-slate-700 uppercase mb-1">Solicitado</p>
-                        <p className="text-lg font-black text-slate-700 whitespace-nowrap">{formatarQtd(prod.quantidade)} <span className="text-sm font-bold text-slate-700">{unidadeDoItem(prod)}</span></p>
+                  <div className="flex flex-wrap items-center justify-end gap-x-2.5 gap-y-1 sm:gap-x-6 sm:gap-y-2 ml-auto">
+                      <div className="flex items-baseline gap-1 sm:block text-center">
+                        <p className={`text-[10px] font-bold text-slate-500 sm:text-slate-700 uppercase sm:mb-1 ${prod.quantidade_separada == null ? "max-sm:hidden" : ""}`}>Solicitado</p>
+                        <p className="text-sm sm:text-lg font-black text-slate-700 whitespace-nowrap">{formatarQtd(prod.quantidade)} <span className="text-xs sm:text-sm font-bold text-slate-700">{unidadeDoItem(prod)}</span></p>
                       </div>
 
                       {(() => {
@@ -1461,38 +1462,38 @@ export default function DetalheRequisicao() {
                           <>
                             {/* O que fica registrado é o entregue, na unidade
                                 em que saiu (pedido 5 UN, entregue 6,2 KG). */}
-                            <div className="text-center">
-                              <p className="text-[10px] font-bold text-teal-600 uppercase mb-1">Entregue</p>
-                              <p className="text-lg font-black text-teal-700 whitespace-nowrap">{formatarQtd(prod.quantidade_separada)} <span className="text-sm font-bold text-teal-600">{unEntregue}</span></p>
+                            <div className="flex items-baseline gap-1 sm:block text-center">
+                              <p className="text-[10px] font-bold text-teal-600 uppercase sm:mb-1">Entregue</p>
+                              <p className="text-sm sm:text-lg font-black text-teal-700 whitespace-nowrap">{formatarQtd(prod.quantidade_separada)} <span className="text-xs sm:text-sm font-bold text-teal-600">{unEntregue}</span></p>
                             </div>
 
                             {r.situacao === "falta" && (
-                              <div className="text-center bg-orange-50 px-3 py-1 rounded-lg border border-orange-200">
-                                <p className="text-[10px] font-bold text-orange-600 uppercase mb-1">Ruptura</p>
-                                <p className="text-lg font-black text-orange-700 whitespace-nowrap">-{formatarQtd(r.faltante)} <span className="text-sm font-bold text-orange-500">{unidadeDoItem(prod)}</span></p>
+                              <div className="flex items-baseline gap-1 sm:block text-center bg-orange-50 px-1.5 sm:px-3 sm:py-1 rounded-md sm:rounded-lg border border-orange-200">
+                                <p className="text-[10px] font-bold text-orange-600 uppercase sm:mb-1">Ruptura</p>
+                                <p className="text-sm sm:text-lg font-black text-orange-700 whitespace-nowrap">-{formatarQtd(r.faltante)} <span className="text-xs sm:text-sm font-bold text-orange-500">{unidadeDoItem(prod)}</span></p>
                               </div>
                             )}
 
                             {r.situacao === "excedente" && (
-                              <div className="text-center bg-teal-50 px-3 py-1 rounded-lg border border-teal-200">
-                                <p className="text-[10px] font-bold text-teal-600 uppercase mb-1">Excedente</p>
-                                <p className="text-lg font-black text-teal-700 whitespace-nowrap">+{formatarQtd(r.excedente)} <span className="text-sm font-bold text-teal-500">{unEntregue}</span></p>
+                              <div className="flex items-baseline gap-1 sm:block text-center bg-teal-50 px-1.5 sm:px-3 sm:py-1 rounded-md sm:rounded-lg border border-teal-200">
+                                <p className="text-[10px] font-bold text-teal-600 uppercase sm:mb-1">Excedente</p>
+                                <p className="text-sm sm:text-lg font-black text-teal-700 whitespace-nowrap">+{formatarQtd(r.excedente)} <span className="text-xs sm:text-sm font-bold text-teal-500">{unEntregue}</span></p>
                               </div>
                             )}
 
                             {r.situacao === "outra_unidade" && (
-                              <div className="text-center bg-sky-50 px-3 py-1 rounded-lg border border-sky-200">
-                                <p className="text-[10px] font-bold text-sky-700 uppercase mb-1">Unidade</p>
-                                <p className="text-xs font-bold text-sky-800 leading-tight">trocada<br />na entrega</p>
+                              <div className="flex items-baseline gap-1 sm:block text-center bg-sky-50 px-1.5 sm:px-3 sm:py-1 rounded-md sm:rounded-lg border border-sky-200">
+                                <p className="text-[10px] font-bold text-sky-700 uppercase sm:mb-1">Unidade</p>
+                                <p className="text-xs font-bold text-sky-800 leading-tight">trocada <br className="max-sm:hidden" />na entrega</p>
                               </div>
                             )}
 
                             {/* Devolução: o entregue (assinado) fica; aqui o que
                                 voltou e, embaixo, o que saiu de verdade. */}
                             {voltou > 0 && (
-                              <div className="text-center bg-violet-50 px-3 py-1 rounded-lg border border-violet-200">
-                                <p className="text-[10px] font-bold text-violet-700 uppercase mb-1">Voltou</p>
-                                <p className="text-lg font-black text-violet-800 whitespace-nowrap">-{formatarQtd(voltou)} <span className="text-sm font-bold text-violet-600">{unEntregue}</span></p>
+                              <div className="flex flex-wrap items-baseline gap-x-1 sm:block text-center bg-violet-50 px-1.5 sm:px-3 sm:py-1 rounded-md sm:rounded-lg border border-violet-200">
+                                <p className="text-[10px] font-bold text-violet-700 uppercase sm:mb-1">Voltou</p>
+                                <p className="text-sm sm:text-lg font-black text-violet-800 whitespace-nowrap">-{formatarQtd(voltou)} <span className="text-xs sm:text-sm font-bold text-violet-600">{unEntregue}</span></p>
                                 <p className="text-[10px] font-bold text-violet-700 whitespace-nowrap">saiu {formatarQtd(quantidadeQueSaiu(prod))} {unEntregue}</p>
                               </div>
                             )}
@@ -1505,7 +1506,7 @@ export default function DetalheRequisicao() {
                 {/* Cada devolução da linha: quanto, quando, quem e por quê.
                     Desfeita continua aqui, riscada, para ninguém achar que sumiu. */}
                 {devsDaLinha.length > 0 && (
-                  <ul className="mt-3 pt-3 border-t border-slate-100 space-y-2">
+                  <ul className="mt-1.5 pt-1.5 sm:mt-3 sm:pt-3 border-t border-slate-100 space-y-1.5 sm:space-y-2">
                     {devsDaLinha.map((d) => (
                       <li key={d.id} className="flex items-start justify-between gap-3 text-xs">
                         <div className={`min-w-0 ${d.desfeita_em ? "text-slate-400" : "text-slate-700"}`}>
@@ -1551,15 +1552,15 @@ export default function DetalheRequisicao() {
             {(podeDevolver || podeAdicionarItem) && (
               // Quadro neutro: cada botão leva a sua cor (roxo = devolução, verde =
               // adicionar). Todo roxo, o "Adicionar item" parecia devolução.
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 flex flex-col gap-3 print:hidden">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4 flex flex-col gap-2 sm:gap-3 print:hidden">
                 <p className="text-sm font-bold text-slate-800">Mudou algo depois da entrega?</p>
-                <div className="flex flex-col sm:flex-row gap-2">
+                <div className="grid grid-cols-2 sm:flex gap-2 [&>*:only-child]:col-span-2">
                   {podeDevolver && (
                     <Button
                       onClick={() => abrirDevolucao(false)}
                       variant="outline"
                       disabled={updating}
-                      className="h-11 sm:flex-1 border-violet-300 bg-white text-violet-800 hover:bg-violet-100 hover:text-violet-900 font-bold"
+                      className="h-10 sm:h-11 px-2 max-sm:text-xs sm:flex-1 border-violet-300 bg-white text-violet-800 hover:bg-violet-100 hover:text-violet-900 font-bold"
                     >
                       <PackageMinus className="h-4 w-4 mr-2" /> Registrar devolução
                     </Button>
@@ -1569,7 +1570,7 @@ export default function DetalheRequisicao() {
                       onClick={() => setShowAdicionarItem(true)}
                       variant="outline"
                       disabled={updating}
-                      className="h-11 sm:flex-1 border-teal-300 bg-white text-teal-800 hover:bg-teal-50 hover:text-teal-900 font-bold"
+                      className="h-10 sm:h-11 px-2 max-sm:text-xs sm:flex-1 border-teal-300 bg-white text-teal-800 hover:bg-teal-50 hover:text-teal-900 font-bold"
                     >
                       <PackagePlus className="h-4 w-4 mr-2" /> Adicionar item
                     </Button>
@@ -1586,18 +1587,18 @@ export default function DetalheRequisicao() {
               e o cancelar largo, vermelho e afastado (antes eram dois botões
               pequenos colados no topo). */}
           {podeCancelarComoDono && (
-            <div className="space-y-3 pt-6 print:hidden">
+            <div className="space-y-2 sm:space-y-3 pt-2 sm:pt-6 print:hidden">
               <h3 className="font-bold text-slate-800 text-sm uppercase tracking-wider mb-2">Ações</h3>
               <Button
                 onClick={() => navigate(`/requisicoes/${req.id}/editar`)}
-                className="w-full h-14 bg-teal-600 hover:bg-teal-700 text-white font-bold text-lg rounded-xl shadow-lg shadow-slate-200/50 transition-all"
+                className="w-full h-11 sm:h-14 bg-teal-600 hover:bg-teal-700 text-white font-bold text-base sm:text-lg rounded-xl shadow-lg shadow-slate-200/50 transition-all"
               >
                 <Edit2 className="mr-2 h-5 w-5" /> Editar Requisição
               </Button>
               <Button
                 onClick={() => setConfirmarCancelamento(true)}
                 variant="outline"
-                className="w-full h-12 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 rounded-xl font-semibold mt-6"
+                className="w-full h-10 sm:h-12 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 rounded-xl font-semibold mt-6"
                 disabled={updating}
               >
                 <Ban className="mr-2 h-5 w-5" /> Cancelar Pedido
@@ -1607,7 +1608,7 @@ export default function DetalheRequisicao() {
 
           {/* Botões de Ação para Almoxarife/Gerente */}
           {podeAlterarStatus && (
-            <div className="space-y-3 pt-6 print:hidden">
+            <div className="space-y-2 sm:space-y-3 pt-2 sm:pt-6 print:hidden">
               <h3 className="font-bold text-slate-800 text-sm uppercase tracking-wider mb-2">
                 Ações de Atendimento
               </h3>
@@ -1615,7 +1616,7 @@ export default function DetalheRequisicao() {
               {(req.status === "PENDENTE" || req.status === "AGUARDANDO") && (
                 <Button
                   onClick={handleStartSeparacao}
-                  className="w-full h-14 bg-teal-600 hover:bg-teal-700 text-white font-bold text-lg rounded-xl shadow-lg shadow-slate-200/50 transition-all"
+                  className="w-full h-11 sm:h-14 bg-teal-600 hover:bg-teal-700 text-white font-bold text-base sm:text-lg rounded-xl shadow-lg shadow-slate-200/50 transition-all"
                   disabled={updating}
                 >
                   <PlayCircle className="mr-2 h-6 w-6" /> Iniciar Separação
@@ -1625,7 +1626,7 @@ export default function DetalheRequisicao() {
               {req.status === "SEPARANDO" && (
                 <Button
                   onClick={handleStartSeparacao}
-                  className="w-full h-14 bg-teal-600 hover:bg-teal-700 text-white font-bold text-lg rounded-xl shadow-lg shadow-slate-200/50 transition-all"
+                  className="w-full h-11 sm:h-14 bg-teal-600 hover:bg-teal-700 text-white font-bold text-base sm:text-lg rounded-xl shadow-lg shadow-slate-200/50 transition-all"
                   disabled={updating}
                 >
                   <PlayCircle className="mr-2 h-6 w-6" /> Continuar Separação
@@ -1636,7 +1637,7 @@ export default function DetalheRequisicao() {
                 <Button
                   onClick={() => setConfirmarCancelamento(true)}
                   variant="outline"
-                  className="w-full h-12 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 rounded-xl font-semibold mt-4"
+                  className="w-full h-10 sm:h-12 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 rounded-xl font-semibold mt-4"
                   disabled={updating}
                 >
                   <Ban className="mr-2 h-5 w-5" /> Cancelar Pedido
@@ -2258,7 +2259,7 @@ export default function DetalheRequisicao() {
               type="button"
               onClick={() => { setShowPrintModal(false); handlePrint(); }}
               disabled={isExporting}
-              className="w-full h-14 bg-teal-600 hover:bg-teal-700 text-white font-bold text-lg rounded-xl shadow-lg shadow-slate-200/50 flex items-center justify-center transition-colors disabled:opacity-50"
+              className="w-full h-11 sm:h-14 bg-teal-600 hover:bg-teal-700 text-white font-bold text-base sm:text-lg rounded-xl shadow-lg shadow-slate-200/50 flex items-center justify-center transition-colors disabled:opacity-50"
             >
               <Printer className="mr-2 h-6 w-6" /> Imprimir Documento
             </button>

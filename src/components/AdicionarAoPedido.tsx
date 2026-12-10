@@ -38,10 +38,10 @@ export function Contador({
 }) {
   const atual = typeof valor === "number" ? valor : 0;
   const mudar = (v: number) => aoMudar(Math.max(minimo, Math.round(v * 1000) / 1000));
-  const botao = grande ? "w-14" : "w-10";
+  const botao = grande ? "w-14" : "w-8";
   const icone = grande ? "h-5 w-5" : "h-4 w-4";
   return (
-    <div className={`flex items-center ${grande ? "h-12 w-full" : "h-11"} shrink-0 rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden`}>
+    <div className={`flex items-center ${grande ? "h-12 w-full" : "h-9"} shrink-0 rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden`}>
       <button
         type="button"
         onClick={() => mudar(atual - 1)}
@@ -68,7 +68,7 @@ export function Contador({
           }
         }}
         aria-label={rotulo}
-        className={`h-full ${grande ? "min-w-0 flex-1 text-xl font-black" : "w-14 text-base font-bold"} text-center text-slate-800 border-x border-slate-200 focus:outline-none focus:bg-teal-50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+        className={`h-full ${grande ? "min-w-0 flex-1 text-xl font-black" : "w-11 text-base font-bold"} text-center text-slate-800 border-x border-slate-200 focus:outline-none focus:bg-teal-50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
       />
       <button
         type="button"

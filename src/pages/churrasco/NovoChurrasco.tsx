@@ -278,7 +278,7 @@ export default function NovoChurrasco() {
       </Dialog>
 
       {/* EVENTO */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-lg shadow-slate-200/50 space-y-3">
+      <section className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4 shadow-lg shadow-slate-200/50 space-y-2.5 sm:space-y-3">
         <div>
           <label htmlFor="ch-empresa" className={ROTULO}>Empresa</label>
           <input id="ch-empresa" value={empresa} onChange={(e) => setEmpresa(e.target.value)}
@@ -384,8 +384,8 @@ export default function NovoChurrasco() {
             </h2>
             <div className={LISTA}>
               {doGrupo.map((l) => (
-                <div key={l.item.id} className={`grid grid-cols-[minmax(0,1fr)_4.5rem_4.25rem_2.25rem] items-center gap-1.5 pl-3 pr-1.5 py-2 ${qtdDe(l) > 0 ? "bg-teal-50/50" : ""}`}>
-                  <label htmlFor={`qtd-${l.item.id}`} className="min-w-0 text-sm font-bold text-slate-800 [overflow-wrap:anywhere]">
+                <div key={l.item.id} className={`grid grid-cols-[minmax(0,1fr)_4.5rem_4.25rem_2.25rem] items-center gap-1.5 pl-3 pr-1 py-1 sm:py-1.5 ${qtdDe(l) > 0 ? "bg-teal-50/50" : ""}`}>
+                  <label htmlFor={`qtd-${l.item.id}`} className="min-w-0 text-[13px] sm:text-sm leading-tight font-bold text-slate-800 [overflow-wrap:anywhere]">
                     {formatItemName(l.item.nome)}
                   </label>
                   <input
@@ -398,13 +398,13 @@ export default function NovoChurrasco() {
                     onFocus={(e) => e.target.select()}
                     placeholder="0"
                     aria-label={`Quantidade de ${formatItemName(l.item.nome)}`}
-                    className={`${CAMPO} w-full px-2 text-center text-base font-black tabular-nums`}
+                    className={`${CAMPO} !h-9 w-full px-1 text-center text-base font-black tabular-nums`}
                   />
                   <select
                     value={l.unidade}
                     onChange={(e) => mudar(l.item.id, "unidade", e.target.value)}
                     aria-label={`Unidade de ${formatItemName(l.item.nome)}`}
-                    className={`${SELETOR} w-full px-2`}
+                    className={`${SELETOR} !h-9 w-full !px-1.5`}
                   >
                     {opcoesDeUnidade(l.item, l.unidade).map((u) => <option key={u} value={u}>{u}</option>)}
                   </select>

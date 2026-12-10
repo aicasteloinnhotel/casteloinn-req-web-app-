@@ -428,7 +428,8 @@ export default function AjudaSobre() {
                     <li>
                       Toque em cada item para marcar como separado. O lápis ajusta a quantidade e a{" "}
                       <strong>unidade entregue</strong> (pedido 5 UN de carne, entregue 6,2 KG);{" "}
-                      <strong>Em falta</strong> zera o item. O que fica registrado é o entregue.
+                      <strong>Em falta</strong> zera o item (vira ruptura) e <strong>Remover</strong> tira um item
+                      pedido por engano, sem ruptura. O que fica registrado é o entregue.
                     </li>
                     <li><strong>+ Item</strong> inclui um material que não estava no pedido.</li>
                     <li>

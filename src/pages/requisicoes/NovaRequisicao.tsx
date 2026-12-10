@@ -442,7 +442,7 @@ export default function NovaRequisicao() {
   const total = selecionados.length;
 
   return (
-    <div className="space-y-4 max-w-2xl mx-auto pb-4">
+    <div className="space-y-3 sm:space-y-4 max-w-2xl mx-auto pb-4">
       {/* Cabeçalho */}
       <div className="flex items-center gap-3">
         <Button
@@ -490,7 +490,7 @@ export default function NovaRequisicao() {
       {/* Observação: à vista desde o começo, mas só como um botão discreto até
           ser usada (o mesmo "Adicionar observação" da tela da requisição). */}
       {obsAberta || observacao.trim() ? (
-        <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-3 space-y-1.5">
+        <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-2 sm:p-3 space-y-1">
           <label htmlFor="observacao-pedido" className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-800">
             <MessageSquareWarning className="h-4 w-4 shrink-0" /> Observação
           </label>
@@ -502,14 +502,14 @@ export default function NovaRequisicao() {
             onChange={(e) => setObservacao(e.target.value)}
             onBlur={() => { if (!observacao.trim()) setObsAberta(false); }}
             placeholder="Ex.: entregar só amanhã; é para o evento de hoje à noite"
-            className="w-full rounded-lg border border-amber-300 bg-white p-2.5 text-base text-slate-800 resize-y focus:outline-none focus:ring-2 focus:ring-amber-500"
+            className="w-full rounded-lg border border-amber-300 bg-white px-2 py-1.5 sm:p-2.5 text-base text-slate-800 resize-y focus:outline-none focus:ring-2 focus:ring-amber-500"
           />
         </div>
       ) : (
         <button
           type="button"
           onClick={() => setObsAberta(true)}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-dashed border-slate-300 text-sm font-semibold text-slate-600 hover:border-amber-400 hover:bg-amber-50 hover:text-amber-900 transition-colors"
+          className="inline-flex items-center justify-center gap-1.5 h-8 sm:h-9 px-3 rounded-lg border border-dashed border-slate-300 text-xs sm:text-sm font-semibold text-slate-600 hover:border-amber-400 hover:bg-amber-50 hover:text-amber-900 transition-colors"
         >
           <Plus className="h-4 w-4" /> Adicionar observação
         </button>
@@ -595,11 +595,11 @@ export default function NovaRequisicao() {
                   key={item.id}
                   type="button"
                   onClick={() => abrirItem(item)}
-                  className="w-full min-h-12 flex items-center gap-3 px-3 py-2 text-left hover:bg-slate-50 active:bg-teal-50"
+                  className="w-full min-h-10 flex items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-50 active:bg-teal-50"
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-bold text-slate-800 [overflow-wrap:anywhere]">{item.nome}</span>
-                    <span className="block text-[11px] font-semibold text-slate-500">{unidades.join(" · ")}</span>
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="text-[13px] sm:text-sm font-bold text-slate-800 [overflow-wrap:anywhere]">{item.nome}</span>{" "}
+                    <span className="text-[11px] font-semibold text-slate-500">{unidades.join(" · ")}</span>
                   </span>
                   {ja && (
                     <span className="shrink-0 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-700 whitespace-nowrap">
@@ -630,54 +630,54 @@ export default function NovaRequisicao() {
           <div className={LISTA}>
             {selecionados.map((s, idx) => {
               const nome = formatItemName(s.item?.nome);
+              // Cadastro atual, não a cópia guardada no rascunho: um rascunho
+              // antigo não conhece as unidades novas do item.
+              const unidades = opcoesDeUnidade(estoqueItens.find((e) => e.id === s.item_id) ?? s.item, s.unidade);
               return (
                 <div
                   key={`${s.item_id}-${s.unidade}-${idx}`}
                   ref={(el) => { linhasRef.current[idx] = el; }}
-                  className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 transition-colors duration-700 ${
+                  className={`grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-1.5 pl-3 pr-1 py-1 sm:gap-2 sm:py-1.5 transition-colors duration-700 ${
                     destaque === idx ? "bg-teal-50" : ""
                   }`}
                 >
-                  {/* Nome com o remover na mesma linha, longe do − e +: a
-                      lixeira não fica ao alcance de quem mexe na quantidade. */}
-                  <div className="min-w-0 flex-1 basis-48 flex items-start gap-2">
-                    <div className="min-w-0 flex-1 pt-1">
-                      <p className="text-sm font-bold text-slate-800 [overflow-wrap:anywhere]">{nome}</p>
-                      {s.quantidade <= 0 && (
-                        <p className="text-xs font-bold text-red-600">Quantidade zerada</p>
-                      )}
-                    </div>
-                    {/* Lixeira vermelha, como em Itens e Usuários. */}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => handleRemoverItem(idx)}
-                      aria-label={`Remover ${nome}`}
-                      title="Remover do pedido"
-                      className="h-9 w-9 -mr-1 -mt-0.5 shrink-0 text-red-500 hover:text-red-700 hover:bg-red-50"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                  {/* Uma linha por item, como lista. A unidade fica entre a
+                      quantidade e a lixeira, para não remover sem querer. */}
+                  <div className="min-w-0 leading-tight">
+                    <p className="text-[13px] sm:text-sm font-bold text-slate-800 leading-tight [overflow-wrap:anywhere]">{nome}</p>
+                    {s.quantidade <= 0 && (
+                      <p className="text-[11px] font-bold text-red-600">Quantidade zerada</p>
+                    )}
                   </div>
-                  <div className="flex items-center gap-2 ml-auto">
-                    <Contador
-                      valor={s.quantidade}
-                      aoMudar={(v) => alterarQuantidade(idx, v === "" ? 0 : v)}
-                      rotulo={`Quantidade de ${nome}`}
-                    />
+                  <Contador
+                    valor={s.quantidade}
+                    aoMudar={(v) => alterarQuantidade(idx, v === "" ? 0 : v)}
+                    rotulo={`Quantidade de ${nome}`}
+                  />
+                  {unidades.length > 1 ? (
                     <select
                       value={s.unidade}
                       onChange={(e) => alterarUnidade(idx, e.target.value)}
                       aria-label={`Unidade de ${nome}`}
-                      className={`${SELETOR} w-[4.5rem] px-2`}
+                      className="h-9 w-[3.25rem] sm:w-16 rounded-lg border border-slate-200 bg-white px-0.5 text-xs font-bold text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
                     >
-                      {/* Cadastro atual, não a cópia guardada no rascunho: um
-                          rascunho antigo não conhece as unidades novas do item. */}
-                      {opcoesDeUnidade(estoqueItens.find((e) => e.id === s.item_id) ?? s.item, s.unidade).map((u) => (
+                      {unidades.map((u) => (
                         <option key={u} value={u}>{u}</option>
                       ))}
                     </select>
-                  </div>
+                  ) : (
+                    <span className="min-w-8 text-center text-xs font-bold text-slate-600">{s.unidade}</span>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => handleRemoverItem(idx)}
+                    aria-label={`Remover ${nome}`}
+                    title="Remover do pedido"
+                    className="h-9 w-8 shrink-0 text-red-500 hover:text-red-700 hover:bg-red-50"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
                 </div>
               );
             })}

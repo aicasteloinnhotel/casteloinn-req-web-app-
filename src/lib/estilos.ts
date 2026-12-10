@@ -41,4 +41,4 @@ export const ABA_FILA =
   "flex flex-auto sm:flex-1 items-center justify-center gap-1.5 sm:gap-2 h-9 sm:h-auto px-2.5 sm:px-3 rounded-md text-[13px] sm:text-sm font-bold whitespace-nowrap transition-colors";
 
 /** Título de toda tela. Sem subtítulo: o nome da tela já diz o que ela é. */
-export const TITULO = "text-2xl sm:text-3xl font-bold tracking-tight text-teal-900";
+export const TITULO = "text-xl sm:text-3xl font-bold tracking-tight text-teal-900";

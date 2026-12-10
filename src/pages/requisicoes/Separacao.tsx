@@ -16,6 +16,7 @@ import {
   updateRequisicaoItem,
   addHistorico,
   addRequisicaoItem,
+  deleteRequisicaoItem,
   getItens,
   processarRuptura,
   uploadAssinatura,
@@ -46,6 +47,7 @@ import {
   ShieldCheck,
   ShoppingCart,
   PackageX,
+  Trash2,
 } from "lucide-react";
 import {
   TERMO_VERSAO,
@@ -114,6 +116,10 @@ export default function Separacao() {
   const [itemParaRepor, setItemParaRepor] = useState<RequisicaoItemComDetalhes | null>(null);
   const [qtdRepor, setQtdRepor] = useState<number | "">(1);
   const [salvandoRepor, setSalvandoRepor] = useState(false);
+
+  // Item pedido por engano: sai da requisição sem virar ruptura.
+  const [itemParaRemover, setItemParaRemover] = useState<RequisicaoItemComDetalhes | null>(null);
+  const [removendoItem, setRemovendoItem] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -237,6 +243,54 @@ export default function Separacao() {
       toast.error(`Não foi possível pôr na lista de reposição: ${e?.message || "falha de comunicação"}`);
     } finally {
       setSalvandoRepor(false);
+    }
+  };
+
+  /**
+   * Tira o item da requisição. É diferente de "Em falta": a linha some, não
+   * conta como ruptura, não gera complementar nem reposição. Fica no histórico.
+   */
+  const handleRemoverItem = async () => {
+    if (!itemParaRemover || !req || !user) return;
+    const linha = itemParaRemover;
+    const nome = formatItemName(linha.item?.nome) || "Item";
+    const unidade = unidadeDoItem(linha);
+    setRemovendoItem(true);
+    try {
+      await deleteRequisicaoItem(linha.id);
+    } catch (e: any) {
+      toast.error(`Não foi possível remover o item: ${e?.message || "falha de comunicação"}`);
+      setRemovendoItem(false);
+      return;
+    }
+
+    const restantes = (req.itens || []).filter((i) => i.id !== linha.id);
+    setReq((atual) => (atual ? { ...atual, itens: (atual.itens || []).filter((i) => i.id !== linha.id) } : atual));
+    setCheckedItems((atual) => {
+      const novos = new Set(atual);
+      novos.delete(linha.id);
+      return novos;
+    });
+    setEditingItemId(null);
+    setItemParaRemover(null);
+    setRemovendoItem(false);
+    toast.success(`${nome} foi removido da requisição.`);
+
+    try {
+      await addHistorico(
+        req.id,
+        "ITENS_EDITADOS",
+        user.id,
+        `Item removido durante separação: ${nome} | Solicitado: ${formatarQtd(linha.quantidade)} ${unidade}`,
+      );
+      // Complementar: a falta dele sai também da lista de reposição.
+      const repetido = restantes.some((i) => i.item_id === linha.item_id && unidadeDoItem(i) === unidade);
+      if (req.status === "AGUARDANDO" && !repetido) {
+        await atualizarQuantidadeReposicao(req.id, linha.item_id, 0, user.id, unidade);
+        carregarReposicao();
+      }
+    } catch (e) {
+      console.error("Erro ao registrar a remoção do item:", e);
     }
   };
 
@@ -575,11 +629,11 @@ export default function Separacao() {
       {/* CABEÇALHO: sair, número, setor e quem pediu, adicionar item e a barra
           de progresso. Botões com 44px: dá para acertar com o polegar. */}
       <div className="shrink-0 border-b bg-slate-50 rounded-t-xl">
-        <div className="flex items-center gap-2 sm:gap-3 px-2 sm:px-4 pt-2.5 pb-2">
+        <div className="flex items-center gap-2 sm:gap-3 px-2 sm:px-4 pt-1.5 sm:pt-2.5 pb-1.5 sm:pb-2">
           <Button
             variant="ghost"
             size="icon"
-            className="h-11 w-11 shrink-0 rounded-xl"
+            className="h-9 w-9 sm:h-11 sm:w-11 shrink-0 rounded-xl"
             onClick={handleCancelar}
             aria-label="Sair da separação"
             title="Sair da separação (a requisição volta para pendente)"
@@ -588,26 +642,26 @@ export default function Separacao() {
           </Button>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h1 className="text-lg sm:text-xl font-black leading-none text-slate-900">Req #{req.codigo_requisicao}</h1>
+              <h1 className="text-base sm:text-xl font-black leading-none text-slate-900">Req #{req.codigo_requisicao}</h1>
               {/* Mesma pílula do resto do app. */}
               <StatusBadge status={req.status} />
             </div>
-            <p className="text-sm text-slate-600 font-medium leading-tight mt-1 [overflow-wrap:anywhere]">
+            <p className="text-xs sm:text-sm text-slate-600 font-medium leading-tight mt-0.5 sm:mt-1 [overflow-wrap:anywhere]">
               {req.departamento} · {req.usuario?.nome}
             </p>
           </div>
           <Button
             onClick={() => setShowAddItem(true)}
-            className="h-11 px-3 sm:px-4 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl shrink-0"
+            className="h-9 sm:h-11 px-3 sm:px-4 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl shrink-0"
           >
             <Plus className="w-4 h-4 mr-1" />
             <span className="sm:hidden">Item</span>
             <span className="hidden sm:inline">Adicionar item</span>
           </Button>
         </div>
-        <div className="flex items-center gap-3 px-3 sm:px-4 pb-2.5">
+        <div className="flex items-center gap-3 px-3 sm:px-4 pb-1.5 sm:pb-2.5">
           <div
-            className="flex-1 h-2.5 rounded-full bg-slate-200 overflow-hidden"
+            className="flex-1 h-2 sm:h-2.5 rounded-full bg-slate-200 overflow-hidden"
             role="progressbar"
             aria-valuenow={checkedItems.size}
             aria-valuemin={0}
@@ -616,7 +670,7 @@ export default function Separacao() {
           >
             <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${progresso}%` }} />
           </div>
-          <span className="shrink-0 text-sm font-black text-slate-800 tabular-nums">
+          <span className="shrink-0 text-xs sm:text-sm font-black text-slate-800 tabular-nums">
             {checkedItems.size}/{totalItems} <span className="font-medium text-slate-500">separados</span>
           </span>
         </div>
@@ -670,7 +724,7 @@ export default function Separacao() {
             // Os dois botões da linha, ao lado do nome (no celular, assim as
             // quantidades embaixo ficam numa linha só).
             const acoes = (
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={(e) => {
@@ -679,7 +733,7 @@ export default function Separacao() {
                   }}
                   title={naReposicao ? "Já está na lista de reposição — somar mais" : "Está acabando: pôr na lista de reposição"}
                   aria-label={`Pôr ${nomeItem} na lista de reposição`}
-                  className={`h-10 w-10 rounded-xl border flex items-center justify-center transition-colors ${
+                  className={`h-9 w-9 sm:h-10 sm:w-10 rounded-lg sm:rounded-xl border flex items-center justify-center transition-colors ${
                     naReposicao
                       ? "bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100"
                       : "bg-white border-slate-200 text-slate-600 hover:text-sky-700 hover:border-sky-200 hover:bg-sky-50"
@@ -695,7 +749,7 @@ export default function Separacao() {
                   }}
                   title="Ajustar quantidade e unidade"
                   aria-label={isEditing ? "Fechar ajuste" : `Ajustar quantidade de ${nomeItem}`}
-                  className={`h-10 w-10 rounded-xl border flex items-center justify-center transition-colors ${
+                  className={`h-9 w-9 sm:h-10 sm:w-10 rounded-lg sm:rounded-xl border flex items-center justify-center transition-colors ${
                     isEditing
                       ? "bg-slate-800 border-slate-800 text-white"
                       : "bg-white border-slate-200 text-slate-600 hover:text-teal-700 hover:border-teal-200 hover:bg-teal-50"
@@ -709,7 +763,7 @@ export default function Separacao() {
             return (
               <div key={prod.id} className={`border-b border-slate-100 ${isChecked && !isEditing ? "bg-emerald-50/40" : "bg-white"}`}>
                 <div
-                  className={`flex items-start gap-3 px-3 sm:px-4 py-3 cursor-pointer select-none transition-colors ${isChecked ? "" : "hover:bg-slate-50"}`}
+                  className={`flex items-center sm:items-start gap-2.5 sm:gap-3 px-2.5 sm:px-4 py-1.5 sm:py-3 cursor-pointer select-none transition-colors ${isChecked ? "" : "hover:bg-slate-50"}`}
                   onClick={() => {
                     if (!isEditing) toggleCheck(prod.id);
                   }}
@@ -717,24 +771,46 @@ export default function Separacao() {
                   {/* Caixa de marcar grande: a linha inteira também marca. */}
                   <span
                     aria-hidden="true"
-                    className={`h-11 w-11 shrink-0 rounded-xl border-2 flex items-center justify-center transition-colors ${
+                    className={`h-8 w-8 sm:h-11 sm:w-11 shrink-0 rounded-lg sm:rounded-xl border-2 flex items-center justify-center transition-colors ${
                       isChecked ? "bg-emerald-600 border-emerald-600 text-white" : "bg-white border-slate-300 text-transparent"
                     }`}
                   >
-                    <Check className="h-6 w-6 stroke-[3]" />
+                    <Check className="h-5 w-5 sm:h-6 sm:w-6 stroke-[3]" />
                   </span>
 
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-start gap-3">
-                      <div className="flex-1 min-w-0 pt-0.5">
+                    <div className="flex items-center sm:items-start gap-2 sm:gap-3">
+                      <div className="flex-1 min-w-0 sm:pt-0.5">
                         <p
-                          className={`text-base sm:text-lg font-bold leading-snug [overflow-wrap:anywhere] ${
+                          className={`text-sm sm:text-lg font-bold leading-tight sm:leading-snug [overflow-wrap:anywhere] ${
                             isChecked && !isEditing ? "text-slate-500 line-through decoration-slate-400" : "text-slate-900"
                           }`}
                         >
                           {nomeItem}
                         </p>
                         {seloReposicao && <div className="hidden sm:flex mt-1">{seloReposicao}</div>}
+
+                        {/* Celular: quantidade logo abaixo do nome, em uma linha.
+                            Igual ao pedido, mostra um número só. */}
+                        <div className="sm:hidden mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
+                          {qtSeparada !== qtSolicitada || unSep !== unPedida ? (
+                            <>
+                              <span>Pedido <span className="font-bold">{formatarQtd(qtSolicitada)}</span> {unPedida}</span>
+                              <span>
+                                Separar{" "}
+                                <span className={`text-sm font-black ${isChecked ? "text-slate-700" : "text-teal-700"}`}>{formatarQtd(qtSeparada)}</span>{" "}
+                                {unSep}
+                              </span>
+                            </>
+                          ) : (
+                            <span>
+                              <span className={`text-sm font-black ${isChecked ? "text-slate-700" : "text-teal-700"}`}>{formatarQtd(qtSolicitada)}</span>{" "}
+                              {unPedida}
+                            </span>
+                          )}
+                          {etiqueta}
+                          {seloReposicao}
+                        </div>
                       </div>
 
                       {/* Computador: colunas Pedido / Separar / situação. */}
@@ -755,35 +831,19 @@ export default function Separacao() {
                       </div>
                       {acoes}
                     </div>
-
-                    {/* Celular: quantidades embaixo, na largura toda da linha. */}
-                    <div className="sm:hidden mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <span className="text-sm text-slate-600">
-                        Pedido <span className="font-bold text-slate-800">{formatarQtd(qtSolicitada)}</span> {unPedida}
-                      </span>
-                      <span className="text-sm text-slate-600">
-                        Separar{" "}
-                        <span className={`text-base font-black ${isChecked ? "text-slate-700" : "text-teal-700"}`}>
-                          {formatarQtd(qtSeparada)}
-                        </span>{" "}
-                        {unSep}
-                      </span>
-                      {etiqueta}
-                      {seloReposicao}
-                    </div>
                   </div>
                 </div>
 
                 {/* Editor da linha: quantidade E unidade entregue. */}
                 {isEditing && (
-                  <div className="bg-slate-50 border-t border-slate-200 px-3 sm:px-4 py-3" onClick={e => e.stopPropagation()}>
-                    <p className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">Quantidade entregue</p>
+                  <div className="bg-slate-50 border-t border-slate-200 px-3 sm:px-4 py-2 sm:py-3" onClick={e => e.stopPropagation()}>
+                    <p className="hidden sm:block text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">Quantidade entregue</p>
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="flex items-center gap-1.5">
                         <Button
                           variant="outline"
                           size="icon"
-                          className="h-11 w-11 shrink-0 bg-white rounded-xl"
+                          className="h-9 w-9 sm:h-11 sm:w-11 shrink-0 bg-white rounded-xl"
                           aria-label="Diminuir 1"
                           onClick={() => {
                             const current = qtds[prod.id] === undefined ? qtSolicitada : qtds[prod.id];
@@ -797,7 +857,7 @@ export default function Separacao() {
                           step="any"
                           inputMode="decimal"
                           aria-label={`Quantidade entregue de ${nomeItem}`}
-                          className="w-20 sm:w-24 h-11 text-center text-lg font-black bg-white rounded-xl"
+                          className="w-20 sm:w-24 h-9 sm:h-11 text-center text-base sm:text-lg font-black bg-white rounded-xl"
                           value={qtds[prod.id] === undefined ? "" : qtds[prod.id]}
                           onChange={(e) => {
                             const val = e.target.value;
@@ -807,7 +867,7 @@ export default function Separacao() {
                         <Button
                           variant="outline"
                           size="icon"
-                          className="h-11 w-11 shrink-0 bg-white rounded-xl"
+                          className="h-9 w-9 sm:h-11 sm:w-11 shrink-0 bg-white rounded-xl"
                           aria-label="Aumentar 1"
                           onClick={() => {
                             const current = qtds[prod.id] === undefined ? qtSolicitada : qtds[prod.id];
@@ -823,7 +883,7 @@ export default function Separacao() {
                         value={unSep}
                         onChange={(e) => setUnids({ ...unids, [prod.id]: e.target.value })}
                         aria-label={`Unidade entregue de ${nomeItem}`}
-                        className="h-11 w-24 shrink-0 rounded-xl border border-slate-300 bg-white px-2 text-base font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                        className="h-9 sm:h-11 w-20 sm:w-24 shrink-0 rounded-xl border border-slate-300 bg-white px-2 text-base font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
                       >
                         {opcoesDeUnidade(prod.item, unPedida, unSep).map((u) => (
                           <option key={u} value={u}>{u}</option>
@@ -831,10 +891,18 @@ export default function Separacao() {
                       </select>
 
                       <div className="flex gap-2 w-full sm:w-auto sm:ml-auto">
+                        {/* Pedido por engano: sai da requisição, sem ruptura. */}
+                        <Button
+                          variant="outline"
+                          className="flex-1 sm:flex-none h-9 sm:h-11 px-2 sm:px-4 max-sm:text-xs bg-white border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 font-bold rounded-xl"
+                          onClick={() => setItemParaRemover(prod)}
+                        >
+                          <Trash2 className="w-4 h-4 mr-1" /> Remover
+                        </Button>
                         {/* Atalho para o caso mais comum de ajuste. */}
                         <Button
                           variant="outline"
-                          className="flex-1 sm:flex-none h-11 px-4 bg-white border-orange-200 text-orange-700 hover:bg-orange-50 hover:text-orange-800 font-bold rounded-xl"
+                          className="flex-1 sm:flex-none h-9 sm:h-11 px-2 sm:px-4 max-sm:text-xs bg-white border-orange-200 text-orange-700 hover:bg-orange-50 hover:text-orange-800 font-bold rounded-xl"
                           onClick={async () => {
                             setQtds({ ...qtds, [prod.id]: 0 });
                             setEditingItemId(null);
@@ -854,7 +922,7 @@ export default function Separacao() {
                           <PackageX className="w-4 h-4 mr-1.5" /> Em falta
                         </Button>
                         <Button
-                          className="flex-1 sm:flex-none h-11 px-5 bg-teal-600 hover:bg-teal-700 font-bold rounded-xl"
+                          className="flex-1 sm:flex-none h-9 sm:h-11 px-2 sm:px-5 max-sm:text-xs bg-teal-600 hover:bg-teal-700 font-bold rounded-xl"
                           onClick={async () => {
                             setEditingItemId(null);
                             if (isChecked) {
@@ -886,7 +954,7 @@ export default function Separacao() {
       </div>
 
       {/* Rodapé fixo EMBAIXO da lista (não por cima dela). */}
-      <div className="shrink-0 w-full bg-white border-t p-3 sm:p-4 shadow-[0_-5px_15px_rgba(0,0,0,0.08)] rounded-b-xl">
+      <div className="shrink-0 w-full bg-white border-t p-2 sm:p-4 shadow-[0_-5px_15px_rgba(0,0,0,0.08)] rounded-b-xl">
         {/* O "Faltam N de N" que ficava aqui repetia a barra de progresso do
             topo. O atalho para o próximo item foi para junto dela. */}
         <div className="flex flex-row gap-2 sm:gap-3">
@@ -898,14 +966,14 @@ export default function Separacao() {
               e.stopPropagation();
               handleCancelar();
             }}
-            className="shrink-0 h-14 px-4 sm:px-6 text-base font-bold rounded-xl shadow-md"
+            className="shrink-0 h-11 sm:h-14 px-4 sm:px-6 text-sm sm:text-base font-bold rounded-xl shadow-md"
           >
             Cancelar
           </Button>
           <Button
             onClick={prepareConference}
             disabled={!isAllChecked || isFinishing || totalItems === 0}
-            className={`flex-1 min-w-0 h-14 text-base sm:text-lg font-black rounded-xl transition-all ${isAllChecked ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg' : 'bg-slate-200 text-slate-500'}`}
+            className={`flex-1 min-w-0 h-11 sm:h-14 text-sm sm:text-lg font-black rounded-xl transition-all ${isAllChecked ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg' : 'bg-slate-200 text-slate-500'}`}
           >
             {isFinishing ? "FINALIZANDO..." : isAllChecked ? "FINALIZAR REQUISIÇÃO" : `${checkedItems.size} / ${totalItems} SEPARADOS`}
           </Button>
@@ -914,37 +982,37 @@ export default function Separacao() {
       {/* Dialog Conferência e Assinatura */}
       <Dialog open={showSignatureModal} onOpenChange={setShowSignatureModal}>
         <DialogContent className="p-0 overflow-hidden flex flex-col bg-slate-50 w-full h-[100dvh] max-h-[100dvh] max-w-full sm:max-w-3xl sm:h-[90vh] sm:max-h-[95vh] sm:rounded-xl sm:w-11/12 border-0">
-          <DialogHeader className="p-4 landscape:p-2 landscape:py-2 border-b bg-white shrink-0">
-            <DialogTitle className="text-xl landscape:text-lg font-bold text-teal-900">
+          <DialogHeader className="p-3 sm:p-4 landscape:p-2 landscape:py-2 border-b bg-white shrink-0">
+            <DialogTitle className="text-base sm:text-xl landscape:text-lg pr-8 font-bold text-teal-900">
               {signatureStep === 1 && "1. Conferência dos Itens"}
               {signatureStep === 2 && "2. Assinatura do Solicitante (quem recebe)"}
               {signatureStep === 3 && "3. Assinatura do Almoxarifado (quem entrega)"}
             </DialogTitle>
           </DialogHeader>
-          <div className="p-4 landscape:p-2 flex-1 overflow-y-auto flex flex-col gap-4">
+          <div className="p-2 sm:p-4 landscape:p-2 flex-1 overflow-y-auto flex flex-col gap-3 sm:gap-4">
             {signatureStep === 1 && (
-              <div className="bg-white border border-slate-200/80 shadow-md shadow-slate-200/50 rounded-xl p-4 landscape:p-2 flex-1 flex flex-col h-full min-h-[200px]">
+              <div className="bg-white border border-slate-200/80 shadow-md shadow-slate-200/50 rounded-xl p-3 sm:p-4 landscape:p-2 flex-1 flex flex-col h-full min-h-[200px]">
                 <h3 className="font-bold text-slate-800 mb-3 landscape:mb-1 text-sm uppercase tracking-wide border-b pb-2">Resumo da Separação</h3>
-                <div className="space-y-3 flex-1 overflow-y-auto pr-2">
+                <div className="space-y-1.5 sm:space-y-3 flex-1 overflow-y-auto sm:pr-2">
                   {req?.itens?.map(item => {
                     let qtSeparada = qtds[item.id];
                     if (qtSeparada === undefined) {
                        qtSeparada = item.quantidade_separada !== undefined && item.quantidade_separada !== null ? item.quantidade_separada : item.quantidade;
                     }
                     return (
-                      <div key={item.id} className="flex justify-between items-center text-sm border-b border-slate-100 pb-2 last:border-0 last:pb-0">
+                      <div key={item.id} className="flex justify-between items-center gap-2 text-sm border-b border-slate-100 pb-1.5 sm:pb-2 last:border-0 last:pb-0">
                         <div className="flex items-center gap-3">
                           <Checkbox 
                             checked={!!conferenciaChecks[item.id]} 
                             onCheckedChange={(checked) => setConferenciaChecks(prev => ({ ...prev, [item.id]: !!checked }))}
                             id={`conf-${item.id}`}
-                            className="h-7 w-7 sm:h-8 sm:w-8 landscape:h-6 landscape:w-6 border-2 border-slate-400 data-unchecked:border-slate-400 data-checked:bg-emerald-600 data-checked:border-emerald-600 shadow-sm [&_svg]:size-5"
+                            className="h-6 w-6 sm:h-8 sm:w-8 landscape:h-6 landscape:w-6 border-2 border-slate-400 data-unchecked:border-slate-400 data-checked:bg-emerald-600 data-checked:border-emerald-600 shadow-sm [&_svg]:size-5"
                           />
-                          <label htmlFor={`conf-${item.id}`} className="font-medium text-slate-700 cursor-pointer select-none text-base landscape:text-sm">
+                          <label htmlFor={`conf-${item.id}`} className="font-medium text-slate-700 cursor-pointer select-none text-sm leading-tight sm:text-base landscape:text-sm">
                             {formatItemName(item.item?.nome)}
                           </label>
                         </div>
-                        <span className="font-bold text-teal-900 text-base landscape:text-sm whitespace-nowrap">{formatarQtd(qtSeparada)} {unidadeSeparadaDe(item)}</span>
+                        <span className="font-bold text-teal-900 text-sm sm:text-base landscape:text-sm whitespace-nowrap">{formatarQtd(qtSeparada)} {unidadeSeparadaDe(item)}</span>
                       </div>
                     );
                   })}
@@ -1040,12 +1108,12 @@ export default function Separacao() {
               </div>
             )}
           </div>
-          <div className="p-4 landscape:p-2 border-t bg-white shrink-0 flex flex-col sm:flex-row landscape:flex-row gap-3">
+          <div className="p-2 sm:p-4 landscape:p-2 border-t bg-white shrink-0 flex flex-row gap-2 sm:gap-3">
             {signatureStep === 1 && (
               <Button 
                 onClick={() => setSignatureStep(2)} 
                 disabled={!isAllConferidos}
-                className="w-full sm:flex-1 h-14 landscape:h-10 bg-teal-600 hover:bg-teal-700 text-white font-bold text-lg landscape:text-base rounded-xl shadow-sm"
+                className="flex-1 min-w-0 h-11 sm:h-14 landscape:h-10 bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm sm:text-lg landscape:text-base rounded-xl shadow-sm"
               >
                 Avançar para o Solicitante
               </Button>
@@ -1056,7 +1124,7 @@ export default function Separacao() {
                 <Button
                   variant="outline"
                   onClick={() => setSignatureStep(1)}
-                  className="w-full sm:w-auto h-14 landscape:h-10 text-slate-700 font-bold text-lg landscape:text-base rounded-xl"
+                  className="shrink-0 h-11 sm:h-14 landscape:h-10 text-slate-700 font-bold text-sm sm:text-lg landscape:text-base rounded-xl"
                   disabled={isFinishing}
                 >
                   Voltar
@@ -1065,7 +1133,7 @@ export default function Separacao() {
                   onClick={() => setSignatureStep(3)}
                   disabled={!temAssinaturaSolicitante || !termoAceito}
                   title={!termoAceito ? "Marque o aceite dos termos de recebimento" : undefined}
-                  className="w-full sm:flex-1 h-14 landscape:h-10 bg-teal-600 hover:bg-teal-700 text-white font-bold text-lg landscape:text-base rounded-xl shadow-sm"
+                  className="flex-1 min-w-0 h-11 sm:h-14 landscape:h-10 bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm sm:text-lg landscape:text-base rounded-xl shadow-sm"
                 >
                   {!termoAceito ? "Aceite os termos para avançar" : "Avançar para o Almoxarifado"}
                 </Button>
@@ -1077,7 +1145,7 @@ export default function Separacao() {
                 <Button 
                   variant="outline"
                   onClick={() => setSignatureStep(2)} 
-                  className="w-full sm:w-auto h-14 landscape:h-10 text-slate-700 font-bold text-lg landscape:text-base rounded-xl"
+                  className="shrink-0 h-11 sm:h-14 landscape:h-10 text-slate-700 font-bold text-sm sm:text-lg landscape:text-base rounded-xl"
                   disabled={isFinishing}
                 >
                   Voltar
@@ -1085,7 +1153,7 @@ export default function Separacao() {
                 <Button 
                   onClick={handleFinalizarRequisicao}
                   disabled={isFinishing || !temAssinaturaSolicitante || !temAssinaturaAlmoxarifado || !termoAceito}
-                  className="w-full sm:flex-1 h-14 landscape:h-10 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-lg landscape:text-base rounded-xl shadow-sm"
+                  className="flex-1 min-w-0 h-11 sm:h-14 landscape:h-10 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm sm:text-lg landscape:text-base rounded-xl shadow-sm"
                 >
                   {isFinishing ? "Processando..." : "Finalizar Entrega"}
                 </Button>
@@ -1233,6 +1301,33 @@ export default function Separacao() {
                 disabled={isAddingItem || !newItemQtd || Number(newItemQtd) <= 0 || !newItemUnidade}
               >
                 {isAddingItem ? "Adicionando..." : "Adicionar à Separação"}
+              </Button>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Remover o item: pedido por engano. */}
+      <Dialog open={!!itemParaRemover} onOpenChange={(aberto) => { if (!aberto && !removendoItem) setItemParaRemover(null); }}>
+        <DialogContent className="sm:max-w-sm w-[92vw]">
+          <DialogHeader>
+            <DialogTitle className="text-left pr-6">Remover da requisição?</DialogTitle>
+          </DialogHeader>
+          {itemParaRemover && (
+            <p className="text-sm text-slate-700 [overflow-wrap:anywhere]">
+              <strong>{formatItemName(itemParaRemover.item?.nome)}</strong> ({formatarQtd(itemParaRemover.quantidade)} {unidadeDoItem(itemParaRemover)}){" "}
+              {totalItems <= 1
+                ? "é o único item. Se não vai nada, saia da separação e cancele a requisição."
+                : "sai da requisição e não conta como ruptura."}
+            </p>
+          )}
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="outline" onClick={() => setItemParaRemover(null)} disabled={removendoItem} className="h-10 font-bold">
+              Voltar
+            </Button>
+            {totalItems > 1 && (
+              <Button variant="destructive" onClick={handleRemoverItem} disabled={removendoItem} className="h-10 font-bold">
+                <Trash2 className="h-4 w-4" /> {removendoItem ? "Removendo..." : "Remover"}
               </Button>
             )}
           </div>
