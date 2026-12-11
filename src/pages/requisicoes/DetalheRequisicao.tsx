@@ -41,7 +41,7 @@ import { montarComprovante, type DadosComprovante } from "@/lib/comprovanteTexto
 import type { DadosImagem } from "@/lib/comprovanteImagem";
 import { CompartilharEntrega } from "@/components/CompartilharEntrega";
 import { FichaChurrasco } from "@/components/FichaChurrasco";
-import { etapaDoChurrasco, grupoDoItem, voltaDepoisDoEvento } from "@/lib/churrasco";
+import { etapaDoChurrasco, grupoDoItem, resumirChurrasco, textoDoResumo, voltaDepoisDoEvento } from "@/lib/churrasco";
 import { Requisicao, Historico, Devolucao, Churrasco, Evento } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -51,6 +51,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { format } from "date-fns";
 import {
   Printer,
+  Flame,
   ArrowLeft,
   Check,
   Ban,
@@ -396,6 +397,7 @@ export default function DetalheRequisicao() {
   // Comprovante da entrega (WhatsApp): imagem com tudo + fotos, e um texto
   // curto de legenda. Não espera o TOTVS e não grava nada.
   const [showCompartilhar, setShowCompartilhar] = useState(false);
+  const [showResumo, setShowResumo] = useState(false);
   // Etiqueta A4 para a caixa (destino, quando, conteúdo). Não grava nada.
   const [showEtiqueta, setShowEtiqueta] = useState(false);
   const dadosEtiqueta = (): DadosEtiqueta | null => {
@@ -472,6 +474,26 @@ export default function DetalheRequisicao() {
           }),
         }
       : null;
+  // Resumo do churrasco: só com a volta contada (antes, o que sobrou não se sabe).
+  const dadosResumo = () => {
+    if (!req || !churrasco || !foiEntregue(req.status) || !(churrasco.volta_conferida_em || req.lancado)) return null;
+    const dados = resumirChurrasco(
+      {
+        codigo: req.codigo_requisicao, empresa: churrasco.empresa,
+        data: churrasco.data_evento, horario: churrasco.horario, pax: churrasco.pax,
+      },
+      (req.itens || []).map((l) => ({
+        item_id: l.item_id,
+        nomeCadastro: l.item?.nome,
+        nome: formatItemName(l.item?.nome),
+        unidade: unidadeEntregue(l),
+        foi: Number(l.quantidade_separada ?? 0),
+        sobrou: quantidadeDevolvida(l),
+      })),
+      churrasco.grupos,
+    );
+    return { dados, texto: textoDoResumo(dados), nomeArquivo: `Resumo_Churrasco_REQ_${req.codigo_requisicao ?? req.id.slice(0, 5)}` };
+  };
   const comoDataUrl = async (s: string | null) => {
     if (!s) return null;
     if (s.startsWith("http")) return (await fetchImageAsBase64(s)) || null;
@@ -1155,6 +1177,7 @@ export default function DetalheRequisicao() {
     linhasDevolviveis.map((l) => ({ id: l.id, saiu: quantidadeQueSaiu(l) })),
     devVoltou,
   );
+  const resumoChurrasco = ehAlmoxarifado ? dadosResumo() : null;
   // Volta do churrasco: concluir vale mesmo sem nada voltar (tudo vendido).
   const devolucaoValida = modoVolta
     ? volta.comErro === 0 && (volta.aRegistrar.length === 0 || devMotivo.trim().length >= 3)
@@ -1246,6 +1269,18 @@ export default function DetalheRequisicao() {
                 className="w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 rounded-lg text-sm font-medium transition-colors border text-teal-900 hover:bg-slate-100 border-slate-300 bg-white"
               >
                 <Share2 className="h-4 w-4" /> Compartilhar
+              </button>
+            )}
+
+            {/* Fim do churrasco: o que foi, o que sobrou e o que consumiu. */}
+            {resumoChurrasco && (
+              <button
+                type="button"
+                onClick={() => setShowResumo(true)}
+                title="Mandar o resumo do churrasco: foi, sobrou e consumiu (WhatsApp)"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 rounded-lg text-sm font-medium transition-colors border text-teal-900 hover:bg-slate-100 border-slate-300 bg-white"
+              >
+                <Flame className="h-4 w-4" /> Resumo
               </button>
             )}
 
@@ -1745,6 +1780,16 @@ export default function DetalheRequisicao() {
           carregarDados={carregarDadosImagem}
           texto={montarComprovante(dadosComprovante()!, { curto: true })}
           nomeArquivo={`Entrega_REQ_${req.codigo_requisicao ?? req.id.slice(0, 5)}`}
+        />
+      )}
+      {resumoChurrasco && (
+        <CompartilharEntrega
+          aberto={showResumo}
+          onFechar={() => setShowResumo(false)}
+          carregarDados={async () => ({ ...dadosComprovante()!, statusTexto: "" })}
+          texto={resumoChurrasco.texto}
+          nomeArquivo={resumoChurrasco.nomeArquivo}
+          resumo={resumoChurrasco}
         />
       )}
 

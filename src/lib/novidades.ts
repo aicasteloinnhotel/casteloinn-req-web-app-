@@ -43,6 +43,19 @@ export const ROTULO_TIPO: Record<TipoMudanca, string> = {
 
 export const VERSOES: Versao[] = [
   {
+    versao: "1.19.1",
+    data: "11/12/2026",
+    titulo: "Resumo do churrasco",
+    mudancas: [
+      {
+        tipo: "novo",
+        publico: "almoxarifado",
+        texto:
+          "Churrasco com a volta contada: o botão Resumo manda pelo WhatsApp o que foi, o que sobrou e o que consumiu de cada bebida e carne.",
+      },
+    ],
+  },
+  {
     versao: "1.19",
     data: "09/12/2026",
     titulo: "Buffet e gramas por PAX",

@@ -3,8 +3,10 @@
 // quadrada, para o WhatsApp mostrar inteira na conversa sem cortar.
 // O resto (observação, evento, quem recebeu) vai no texto da mensagem.
 // Desenhada no canvas (não é print da tela). Não grava nada.
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { antecedencia, tituloDoEvento, type DadosComprovante } from "@/lib/comprovanteTexto";
+import { gramasPorPax, totaisDoResumo, type LinhaResumo, type ResumoChurrasco } from "@/lib/churrasco";
+import { formatarQtd } from "@/lib/unidades";
 
 export interface DadosImagem extends DadosComprovante {
   statusTexto: string;
@@ -224,4 +226,122 @@ export const gerarImagemComprovante = async (d: DadosImagem): Promise<Blob> => {
   } finally {
     urls.forEach((u) => URL.revokeObjectURL(u));
   }
+};
+
+/** Resumo do churrasco: tabela Foi / Sobrou / Consumiu. Devolve a altura. */
+const desenharResumo = (ctx: CanvasRenderingContext2D, r: ResumoChurrasco): number => {
+  const fonte = (peso: number, tam: number) => (ctx.font = `${peso} ${tam}px ${FONTE}`);
+  const L = W - 2 * P;
+  const direita = (texto: string, x: number, y: number) => ctx.fillText(texto, x - ctx.measureText(texto).width, y);
+  ctx.textBaseline = "top";
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, W, 99999);
+
+  ctx.fillStyle = COR.teal900;
+  ctx.fillRect(0, 0, W, 156);
+  fonte(800, 20);
+  ctx.fillStyle = "rgba(255,255,255,0.7)";
+  ctx.fillText(`CASTELO INN · RESUMO DO CHURRASCO · REQ #${r.codigo ?? "---"}`, P, 26);
+  fonte(900, 40);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(caber(ctx, r.empresa || "Churrasco", L), P, 54);
+  fonte(700, 24);
+  ctx.fillStyle = "#ccfbf1";
+  const sub = [r.data ? format(parseISO(r.data), "dd/MM/yyyy") : "", r.horario || "", r.pax ? `${r.pax} PAX` : ""].filter(Boolean).join(" · ");
+  ctx.fillText(sub, P, 108);
+
+  let y = 156 + 30;
+  const xFoi = W - P - 340;
+  const xSobrou = W - P - 175;
+  const xConsumiu = W - P;
+
+  const tabela = (titulo: string, linhas: LinhaResumo[], nota = "") => {
+    if (!linhas.length) return;
+    const tam = r.bebidas.length + r.carnes.length > 16 ? 24 : 28;
+    const alt = tam + 18;
+    fonte(900, 22);
+    ctx.fillStyle = COR.teal700;
+    ctx.fillText(titulo, P, y);
+    fonte(800, 20);
+    ctx.fillStyle = COR.suave;
+    direita("FOI", xFoi, y + 2);
+    direita("SOBROU", xSobrou, y + 2);
+    direita("CONSUMIU", xConsumiu, y + 2);
+    y += 36;
+    ctx.fillStyle = COR.linha;
+    ctx.fillRect(P, y, L, 2);
+    y += 2;
+    const linha = (nome: string, l: Omit<LinhaResumo, "nome">, total: boolean) => {
+      const ty = y + (alt - tam) / 2;
+      if (total) {
+        ctx.fillStyle = "#f0fdfa";
+        ctx.fillRect(P - 12, y, L + 24, alt);
+      }
+      fonte(total ? 900 : 500, tam);
+      ctx.fillStyle = total ? COR.teal900 : "#334155";
+      ctx.fillText(caber(ctx, nome, xFoi - P - 80), P, ty);
+      fonte(total ? 800 : 500, tam);
+      direita(formatarQtd(l.foi), xFoi, ty);
+      fonte(total ? 900 : 700, tam);
+      ctx.fillStyle = l.sobrou > 0 ? COR.verde : "#94a3b8";
+      direita(formatarQtd(l.sobrou), xSobrou, ty);
+      ctx.fillStyle = COR.texto;
+      direita(`${formatarQtd(l.consumiu)} ${l.unidade}`, xConsumiu, ty);
+      y += alt;
+      if (!total) {
+        ctx.fillStyle = "#f1f5f9";
+        ctx.fillRect(P, y - 1, L, 1);
+      }
+    };
+    for (const l of linhas) linha(l.nome, l, false);
+    if (linhas.length > 1) for (const t of totaisDoResumo(linhas)) linha("TOTAL", t, true);
+    if (nota) {
+      fonte(700, 21);
+      ctx.fillStyle = COR.suave;
+      ctx.fillText(nota, P, y + 8);
+      y += 34;
+    }
+    y += 34;
+  };
+  const g = gramasPorPax(r);
+  tabela("BEBIDAS", r.bebidas);
+  tabela("CARNES", r.carnes, g ? `${formatarQtd(g)} g de carne por pessoa` : "");
+
+  if (r.outros.length) {
+    fonte(900, 22);
+    ctx.fillStyle = COR.teal700;
+    ctx.fillText("OUTROS ITENS USADOS", P, y);
+    y += 38;
+    const gc = 24;
+    const wc = (L - gc) / 2;
+    const metade = Math.ceil(r.outros.length / 2);
+    fonte(800, 20);
+    const larg = [0, 1].map((c) =>
+      Math.max(0, ...r.outros.slice(c * metade, (c + 1) * metade).map((o) => ctx.measureText(`${formatarQtd(o.consumiu)} ${o.unidade}`).width)) + 14,
+    );
+    r.outros.forEach((o, i) => {
+      const c = Math.floor(i / metade);
+      const x = P + c * (wc + gc);
+      const yy = y + (i % metade) * 30;
+      fonte(800, 20);
+      ctx.fillStyle = COR.texto;
+      ctx.fillText(`${formatarQtd(o.consumiu)} ${o.unidade}`, x, yy);
+      fonte(500, 20);
+      ctx.fillStyle = "#334155";
+      ctx.fillText(caber(ctx, o.nome, wc - larg[c]), x + larg[c], yy);
+    });
+    y += metade * 30 + 24;
+  }
+  return y + 6;
+};
+
+export const gerarImagemResumo = async (r: ResumoChurrasco): Promise<Blob> => {
+  const altura = desenharResumo(document.createElement("canvas").getContext("2d")!, r);
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = Math.round(altura);
+  desenharResumo(canvas.getContext("2d")!, r);
+  return new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Não foi possível gerar a imagem."))), "image/jpeg", 0.9),
+  );
 };

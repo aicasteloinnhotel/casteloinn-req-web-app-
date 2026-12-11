@@ -264,3 +264,90 @@ export function kgDeCarne(
   }
   return Math.round(total * 1000) / 1000;
 }
+
+// ---------------------------------------------------------------------------
+// Resumo do churrasco: o que foi, o que sobrou e o que consumiu.
+
+export type LinhaResumo = { nome: string; unidade: string; foi: number; sobrou: number; consumiu: number };
+export type TotalResumo = Omit<LinhaResumo, "nome">;
+
+export interface ResumoChurrasco {
+  codigo?: number | null;
+  empresa: string;
+  data?: string | null;
+  horario?: string | null;
+  pax?: number | null;
+  bebidas: LinhaResumo[];
+  carnes: LinhaResumo[];
+  /** Hortifruti e outros: não voltam, só o que foi usado. */
+  outros: LinhaResumo[];
+}
+
+const tresCasas = (n: number) => Math.round(n * 1000) / 1000;
+
+/** Um total por unidade: não se soma KG com UN. */
+export const totaisDoResumo = (linhas: LinhaResumo[]): TotalResumo[] => {
+  const m = new Map<string, TotalResumo>();
+  for (const l of linhas) {
+    const t = m.get(l.unidade) || { unidade: l.unidade, foi: 0, sobrou: 0, consumiu: 0 };
+    t.foi = tresCasas(t.foi + l.foi);
+    t.sobrou = tresCasas(t.sobrou + l.sobrou);
+    t.consumiu = tresCasas(t.consumiu + l.consumiu);
+    m.set(l.unidade, t);
+  }
+  return [...m.values()];
+};
+
+/** Gramas de carne consumidas por pessoa (só as carnes em KG); 0 = não dá para calcular. */
+export const gramasPorPax = (r: ResumoChurrasco): number => {
+  const kg = totaisDoResumo(r.carnes).find((t) => t.unidade === "KG")?.consumiu ?? 0;
+  return r.pax && r.pax > 0 && kg > 0 ? Math.round((kg * 1000) / r.pax) : 0;
+};
+
+/** `linhas`: o entregue e o que voltou de cada linha da requisição. */
+export function resumirChurrasco(
+  dados: Omit<ResumoChurrasco, "bebidas" | "carnes" | "outros">,
+  linhas: { item_id: string; nomeCadastro?: string | null; nome: string; unidade: string; foi: number; sobrou: number }[],
+  grupos: Record<string, string> | null | undefined,
+): ResumoChurrasco {
+  const r: ResumoChurrasco = { ...dados, bebidas: [], carnes: [], outros: [] };
+  // O mesmo item em duas linhas (pedido + incluído depois) vira uma só.
+  const vistas = new Map<string, LinhaResumo>();
+  for (const l of linhas) {
+    if (!(l.foi > 0)) continue;
+    const unidade = (l.unidade || "UN").toUpperCase();
+    const chave = `${l.item_id}|${unidade}`;
+    let linha = vistas.get(chave);
+    if (!linha) {
+      linha = { nome: l.nome, unidade, foi: 0, sobrou: 0, consumiu: 0 };
+      vistas.set(chave, linha);
+      const g = grupoDoItem(grupos, l.item_id, l.nomeCadastro ?? l.nome);
+      (g === "BEBIDA" ? r.bebidas : g === "CARNE" ? r.carnes : r.outros).push(linha);
+    }
+    linha.foi = tresCasas(linha.foi + l.foi);
+    linha.sobrou = tresCasas(linha.sobrou + l.sobrou);
+    linha.consumiu = tresCasas(linha.foi - linha.sobrou);
+  }
+  const maior = (a: LinhaResumo, b: LinhaResumo) => b.consumiu - a.consumiu || a.nome.localeCompare(b.nome);
+  r.bebidas.sort(maior);
+  r.carnes.sort(maior);
+  return r;
+}
+
+const qtdBr = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+
+/** Legenda da imagem do resumo no WhatsApp: só os totais. */
+export const textoDoResumo = (r: ResumoChurrasco): string => {
+  const l = [`*CASTELO INN · REQ #${r.codigo ?? "---"}*`];
+  l.push([`Resumo do churrasco ${r.empresa}`.trim(), r.pax ? `${r.pax} PAX` : ""].filter(Boolean).join(" · "));
+  if (r.data) l.push(`📅 ${r.data.slice(0, 10).split("-").reverse().join("/")}${r.horario ? ` ${r.horario}` : ""}`);
+  const bloco = (icone: string, nome: string, linhas: LinhaResumo[], extra = "") => {
+    for (const t of totaisDoResumo(linhas)) {
+      l.push(`${icone} ${nome}: consumiu ${qtdBr(t.consumiu)} ${t.unidade} · sobrou ${qtdBr(t.sobrou)} ${t.unidade}${extra && t.unidade === "KG" ? extra : ""}`);
+    }
+  };
+  bloco("🍺", "Bebidas", r.bebidas);
+  const g = gramasPorPax(r);
+  bloco("🥩", "Carnes", r.carnes, g ? ` (${qtdBr(g)} g por pessoa)` : "");
+  return l.join("\n");
+};
