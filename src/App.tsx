@@ -7,6 +7,7 @@ import AppLayout from './components/layout/AppLayout';
 import Login from './pages/Login';
 import { Toaster } from "@/components/ui/sonner";
 import { audioService } from './lib/audio';
+import { lerSaida } from './lib/saidaDeSom';
 import RequireAlmoxarifado from './components/RequireAlmoxarifado';
 
 // Telas do fluxo do solicitante: carregam junto com o app.
@@ -45,6 +46,9 @@ function EsquecerFiltrosForaDasRequisicoes() {
 
 export default function App() {
   useEffect(() => {
+    // Som numa saída escolhida: já deixa pronto, para o primeiro toque sair nela.
+    if (lerSaida()) audioService.init();
+
     const handleGlobalClick = (e: MouseEvent) => {
       // Initialize audio on first click anywhere
       audioService.init();

@@ -36,6 +36,15 @@ const almox = (texto: string): Mudanca => ({ texto, soAlmoxarifado: true });
 
 export const VERSOES: Versao[] = [
   {
+    versao: "1.20.2",
+    data: "15/12/2026",
+    titulo: "O som do app pode sair na TV",
+    mudancas: [
+      almox("No Modo TV, o ícone de som escolhe por onde sai o som do app. Os outros programas continuam na caixa do computador."),
+      almox("A TV toca o alarme de requisição nova mesmo com o app fechado. Com os dois abertos, toca uma vez só."),
+    ],
+  },
+  {
     versao: "1.20.1",
     data: "15/12/2026",
     titulo: "Requisições com uma barra só e TV com quem já pediu",

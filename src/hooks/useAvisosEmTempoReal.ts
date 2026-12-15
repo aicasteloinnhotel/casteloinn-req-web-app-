@@ -58,7 +58,7 @@ export function useAvisosEmTempoReal(user: Usuario | null) {
           // A complementar nasce AGUARDANDO, criada pelo próprio sistema: não
           // é pedido novo de ninguém, então não toca o alarme.
           if (req.status !== "PENDENTE" || !primeiraVez(`nova-${req.id}`)) return;
-          audioService.playNewRequisitionAlert();
+          audioService.alarmeDeNova(req.id);
           toast.info(`Nova requisição #${numero} recebida!`);
           avisar("Nova requisição", {
             corpo: `REQ #${numero} — ${req.departamento ?? "setor não informado"}`,

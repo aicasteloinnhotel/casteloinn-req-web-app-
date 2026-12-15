@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
-import { Check, Maximize, Minimize } from "lucide-react";
+import { Check, Maximize, Minimize, Volume2, VolumeX } from "lucide-react";
 import { useTv } from "@/hooks/useTv";
+import { audioService } from "@/lib/audio";
+import { aplicarSaida, lerSaida, listarSaidas, nomeCurto, pedirSaidas, podeEscolherSaida, salvarSaida, type SaidaDeSom } from "@/lib/saidaDeSom";
 import { dadosDoTipo, especialDa, type Especial } from "@/lib/especiais";
 import {
   CABEM, COLUNAS, haQuanto, linhasDoEspelho, lugarNaFila, lugarSeparando, marcado, montarQuadro, setoresDoDia,
@@ -55,6 +57,7 @@ export default function ModoTv() {
     if (!antes) return; // primeira carga: nada é novidade
     const novos = quadro.fila.filter((r) => !antes.has(r.id));
     if (novos.length) setAvisos((a) => [...a, ...novos]);
+    for (const r of novos) audioService.alarmeDeNova(r.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reqs]);
   const aviso = avisos[0];
@@ -86,7 +89,7 @@ export default function ModoTv() {
               {atualizadoEm ? `Sem conexão desde ${format(atualizadoEm, "HH:mm")}` : "Sem conexão"}
             </span>
           )}
-          <BotaoTelaCheia />
+          <Controles />
           <p className="text-[2.6em] font-bold leading-none tabular-nums">{format(agora, "HH:mm")}</p>
         </div>
       </header>
@@ -301,16 +304,30 @@ function NovoPedido({ r, especial }: { r: Requisicao; especial: Especial | null 
   );
 }
 
-/** Entra e sai da tela cheia. Como no player de vídeo, some com o mouse parado. */
-function BotaoTelaCheia() {
+const BOTAO = "flex h-11 items-center justify-center gap-2 rounded-lg px-2.5 text-teal-100 hover:text-white";
+
+/** Som e tela cheia. Como no player de vídeo, somem com o mouse parado. */
+function Controles() {
   const [cheia, setCheia] = useState(() => !!document.fullscreenElement);
-  const [visivel, setVisivel] = useState(true);
+  const [mexendo, setMexendo] = useState(true);
+  const [aberto, setAberto] = useState(false);
+  // O navegador só deixa a janela tocar depois de um clique nela.
+  const [comSom, setComSom] = useState(false);
+  useEffect(() => {
+    audioService.init();
+    const ctx = audioService.audioCtx;
+    if (!ctx) return;
+    const ver = () => setComSom(ctx.state === "running");
+    ver();
+    ctx.addEventListener("statechange", ver);
+    return () => ctx.removeEventListener("statechange", ver);
+  }, []);
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
     const mexeu = () => {
-      setVisivel(true);
+      setMexendo(true);
       clearTimeout(t);
-      t = setTimeout(() => setVisivel(false), 3000);
+      t = setTimeout(() => setMexendo(false), 3000);
     };
     const mudou = () => { setCheia(!!document.fullscreenElement); mexeu(); };
     mexeu();
@@ -324,23 +341,103 @@ function BotaoTelaCheia() {
       document.removeEventListener("fullscreenchange", mudou);
     };
   }, []);
+  // Sem som liberado, fica à vista: senão o alarme falharia calado.
+  const visivel = mexendo || aberto || !comSom;
   // O ponteiro parado no meio da TV também some.
   useEffect(() => {
     document.body.style.cursor = cheia && !visivel ? "none" : "";
     return () => { document.body.style.cursor = ""; };
   }, [cheia, visivel]);
-  if (!document.documentElement.requestFullscreen) return null;
-  const Icone = cheia ? Minimize : Maximize;
-  const nome = cheia ? "Sair da tela cheia" : "Tela cheia";
+  const IconeTela = cheia ? Minimize : Maximize;
+  const nomeTela = cheia ? "Sair da tela cheia" : "Tela cheia";
   return (
-    <button
-      type="button"
-      aria-label={nome}
-      title={nome}
-      onClick={() => (cheia ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}
-      className={`flex h-11 w-11 items-center justify-center rounded-lg text-teal-100 transition-opacity duration-300 hover:text-white focus-visible:opacity-100 ${visivel ? "opacity-100" : "opacity-0"}`}
-    >
-      <Icone className="h-6 w-6" />
-    </button>
+    <div className={`relative flex items-center transition-opacity duration-300 focus-within:opacity-100 ${visivel ? "opacity-100" : "opacity-0"}`}>
+      {!comSom ? (
+        // O clique em si já libera o som (App.tsx liga o áudio em qualquer clique).
+        <button type="button" className={`${BOTAO} text-sm font-semibold`}>
+          <VolumeX className="h-6 w-6" /> Ligar o som
+        </button>
+      ) : podeEscolherSaida() && (
+        <button type="button" aria-label="Saída de som" title="Saída de som" aria-expanded={aberto} onClick={() => setAberto(!aberto)} className={BOTAO}>
+          <Volume2 className="h-6 w-6" />
+        </button>
+      )}
+      {!!document.documentElement.requestFullscreen && (
+        <button
+          type="button"
+          aria-label={nomeTela}
+          title={nomeTela}
+          onClick={() => (cheia ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}
+          className={BOTAO}
+        >
+          <IconeTela className="h-6 w-6" />
+        </button>
+      )}
+      {aberto && <PainelDeSom aoFechar={() => setAberto(false)} />}
+    </div>
+  );
+}
+
+/** Escolhe por onde sai o som do app neste computador. */
+function PainelDeSom({ aoFechar }: { aoFechar: () => void }) {
+  const [saidas, setSaidas] = useState<SaidaDeSom[] | null>(null);
+  const [atual, setAtual] = useState(() => lerSaida());
+  useEffect(() => {
+    let vivo = true;
+    const por = (l: SaidaDeSom[]) => { if (vivo) setSaidas(l); };
+    const reler = () => { listarSaidas().then(por).catch(() => por([])); };
+    pedirSaidas().then(por).catch(() => por([]));
+    // Liberou nas configurações do site: a lista aparece sozinha.
+    let permissao: PermissionStatus | null = null;
+    navigator.permissions?.query({ name: "microphone" as PermissionName })
+      .then((p) => { if (vivo) { permissao = p; p.addEventListener("change", reler); } }).catch(() => {});
+    navigator.mediaDevices.addEventListener("devicechange", reler);
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") aoFechar(); };
+    window.addEventListener("keydown", tecla);
+    return () => {
+      vivo = false;
+      permissao?.removeEventListener("change", reler);
+      navigator.mediaDevices.removeEventListener("devicechange", reler);
+      window.removeEventListener("keydown", tecla);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const escolher = async (s: SaidaDeSom | null) => {
+    salvarSaida(s);
+    setAtual(s);
+    if (audioService.audioCtx) await aplicarSaida(audioService.audioCtx);
+    audioService.playSuccess(); // para ouvir onde saiu
+  };
+
+  return (
+    <>
+      <div className="fixed inset-0 z-40" onClick={aoFechar} />
+      <div className="absolute right-0 top-full z-50 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-2 text-sm text-slate-700 shadow-lg">
+        <p className="px-2 py-1.5 font-bold text-slate-900">Som do app sai em</p>
+        {saidas && saidas.length > 0 ? (
+          [null, ...saidas].map((s) => {
+            const marcada = s ? atual?.nome === s.nome : !atual;
+            return (
+              <button
+                key={s?.id ?? "padrao"}
+                type="button"
+                aria-pressed={marcada}
+                onClick={() => escolher(s)}
+                className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2 text-left hover:bg-slate-50 ${marcada ? "font-bold text-teal-800" : "font-medium"}`}
+              >
+                <span className="truncate">{s ? nomeCurto(s.nome) : "Saída normal do computador"}</span>
+                {marcada && <Check className="h-4 w-4 shrink-0 text-teal-600" />}
+              </button>
+            );
+          })
+        ) : saidas ? (
+          <div className="space-y-2 px-2 pb-2 leading-relaxed">
+            <p>O navegador só mostra a TV com o microfone liberado para este site. O app não grava nada.</p>
+            <p>Clique no ícone à esquerda do endereço, abra <strong>Configurações do site</strong> e, em <strong>Microfone</strong>, escolha <strong>Permitir</strong>.</p>
+          </div>
+        ) : null}
+      </div>
+    </>
   );
 }

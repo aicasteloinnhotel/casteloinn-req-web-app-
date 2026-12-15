@@ -1,9 +1,18 @@
+import { aoMudarSaida, aplicarSaida } from "./saidaDeSom";
+
+/** Quanto a janela que tocou segura o aviso, para as outras não repetirem. */
+const SEGURA_MS = 120_000;
+const espera = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 export const audioService = {
   audioCtx: null as AudioContext | null,
   
   init() {
     if (!this.audioCtx) {
       this.audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const ctx = this.audioCtx!;
+      aplicarSaida(ctx);
+      aoMudarSaida(() => aplicarSaida(ctx));
     }
     if (this.audioCtx.state === 'suspended') {
       this.audioCtx.resume();
@@ -53,6 +62,27 @@ export const audioService = {
     setTimeout(() => {
       this.playTone(250, 'sawtooth', 0.4, 0.1);
     }, 150);
+  },
+
+  /**
+   * O alarme de requisição nova, uma vez só por computador: com o app e a TV
+   * abertos, toca a primeira janela que puder. Janela que ainda não recebeu um
+   * clique não consegue tocar, então espera e deixa para as outras.
+   */
+  async alarmeDeNova(requisicaoId: string) {
+    this.init();
+    const ctx = this.audioCtx;
+    if (!ctx) return;
+    if (ctx.state !== "running") await Promise.race([ctx.resume().catch(() => {}), espera(400)]);
+    if ((ctx.state as string) !== "running") return;
+    // Confere a TV antes de tocar, sem deixar a conferência atrasar o alarme.
+    await Promise.race([aplicarSaida(ctx), espera(400)]);
+    if (!navigator.locks) return this.playNewRequisitionAlert();
+    navigator.locks.request(`alarme-${requisicaoId}`, { ifAvailable: true }, (vez) => {
+      if (!vez) return;
+      this.playNewRequisitionAlert();
+      return espera(SEGURA_MS);
+    }).catch(() => {});
   },
 
   playNewRequisitionAlert() {

@@ -581,6 +581,11 @@ export default function AjudaSobre() {
                     hoje, pelos dias marcados em Usuários, com <strong>Pediu</strong> ou{" "}
                     <strong>Entregue</strong> na frente. Sem nada na frente, ainda não pediu.
                   </p>
+                  <p>
+                    Para o som do app sair na TV, toque no <strong>ícone de som</strong>, ao lado da tela
+                    cheia, e escolha a TV. Vale para todo o app neste computador; os outros programas
+                    continuam na caixa de som. Com a TV desligada, o som volta para o computador.
+                  </p>
                 </Topico>
 
                 <Topico icone={<Tag />} titulo="Etiqueta da caixa (A4)">

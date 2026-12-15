@@ -1,22 +1,19 @@
+import { audioService } from './audio';
+
 export type SoundType = 'start' | 'check' | 'finish' | 'cancel' | 'notification' | 'bloqueio';
 
 /**
- * Um único AudioContext para todo o app.
+ * Um único AudioContext para todo o app (o do audioService, que sabe por qual
+ * saída o som vai).
  *
  * Antes cada bipe criava (e fechava) um AudioContext novo. Os navegadores
  * limitam o número de contextos por aba (~6 no Chrome), então bipar rápido
  * item a item na separação acabava travando o som — justamente onde o
  * conferente depende do retorno sonoro.
  */
-let sharedCtx: AudioContext | null = null;
-
 const getCtx = (): AudioContext | null => {
-  const Ctor = window.AudioContext || (window as any).webkitAudioContext;
-  if (!Ctor) return null;
-  if (!sharedCtx) sharedCtx = new Ctor();
-  // No celular o contexto suspende quando a tela apaga; retomar é barato.
-  if (sharedCtx.state === 'suspended') sharedCtx.resume();
-  return sharedCtx;
+  audioService.init(); // no celular o contexto suspende com a tela apagada: retoma
+  return audioService.audioCtx;
 };
 
 export const playSound = (type: SoundType) => {

@@ -8,6 +8,8 @@
  * chega — isso só se resolve com Web Push e servidor, que é outro trabalho.
  */
 
+import { lerSaida } from "./saidaDeSom";
+
 export type EstadoAviso = "indisponivel" | "default" | "granted" | "denied";
 
 export const suportaAvisos = (): boolean =>
@@ -45,18 +47,21 @@ export const avisar = async (
   if (estadoDosAvisos() !== "granted") return false;
 
   // Repetir a mesma tag substitui o aviso anterior em vez de empilhar vários.
+  // Com o som do app na TV, o aviso do Windows fica mudo: ele sairia na caixa.
+  const mudo = !!lerSaida();
   const opcoes: Record<string, unknown> = {
     body: corpo,
     icon: "/icon-192x192.png",
     badge: "/icon-96x96.png",
-    ...(tag ? { tag, renotify: true } : {}),
+    ...(tag ? { tag, renotify: !mudo } : {}),
+    ...(mudo ? { silent: true } : {}),
   };
 
   try {
     const registro = await navigator.serviceWorker?.getRegistration();
     if (registro?.showNotification) {
       // `vibrate` só é aceito por este caminho; o construtor direto ignora.
-      await registro.showNotification(titulo, { ...opcoes, vibrate: [200, 100, 200] } as NotificationOptions);
+      await registro.showNotification(titulo, { ...opcoes, ...(mudo ? {} : { vibrate: [200, 100, 200] }) } as NotificationOptions);
       return true;
     }
   } catch {
