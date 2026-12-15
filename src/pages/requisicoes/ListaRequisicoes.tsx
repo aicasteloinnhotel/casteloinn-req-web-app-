@@ -16,6 +16,10 @@ import { hasSupabaseKeys } from "@/lib/supabase";
 import { useRequisicoesSync } from "@/hooks/useRequisicoesSync";
 import { RequisicaoCard, CabecalhoDaTabela } from "@/components/RequisicaoCard";
 import { Input } from "@/components/ui/input";
+import { BarraDeTipo } from "@/components/TipoRequisicao";
+import { useEspeciais } from "@/hooks/useEspeciais";
+import { agruparPorEvento, dadosDoTipo, ehEspecial, ehTipo, especialDa, mediaDeCarne, tipoDa, type TipoRequisicao } from "@/lib/especiais";
+import { contemTexto } from "@/lib/utils";
 
 // Refinos do funil: valem dentro da aba (ou da busca).
 type FiltroStatus = "TODAS" | "PENDENTE" | "SEPARANDO" | "FINALIZADA" | "CANCELADA" | "AGUARDANDO" | "RUPTURAS";
@@ -30,11 +34,6 @@ const OPCOES_DE_STATUS: { label: string; value: FiltroStatus }[] = [
   { label: "Canceladas", value: "CANCELADA" },
 ];
 type FiltroLancamento = "TODOS" | "A_LANCAR" | "LANCADAS";
-
-// A mesma aba do resto do app (ABA), mas no celular cada uma tem a largura do
-// nome e a linha quebra quando falta espaço: em colunas iguais, "Aguardando"
-// era cortado.
-
 
 const ROTULO_DO_CAMPO ="text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1 block";
 
@@ -55,11 +54,23 @@ export default function ListaRequisicoes() {
     atualizarManualmente,
   } = useRequisicoesSync(user?.perfil === "SOLICITANTE" ? user.id : undefined);
 
+  // O tipo vem antes da situação, na mesma barra da criação. Só para o
+  // almoxarifado, que é quem cria churrasco, jantar e evento. null = todas.
+  const especiais = useEspeciais(ehAlmoxarifado, lastUpdated);
+  const [tipo, setTipo] = useState<TipoRequisicao | null>(() => {
+    if (!ehAlmoxarifado || searchParams.has("filter") || searchParams.has("lancamento")) return null;
+    const escolhido = searchParams.get("tipo") ?? salvos.tipo;
+    return ehTipo(escolhido) ? escolhido : null;
+  });
+  const especial = ehEspecial(tipo);
+
   // Aba: atalho do painel (?filter=aguardando, ?lancamento=a_lancar) vale
   // mais que a guardada. "A lançar" só existe para o almoxarifado.
   const abas = abasPara(ehAlmoxarifado);
   const [aba, setAba] = useState<AbaRequisicoes>(() => {
     const doAtalho = abaDoAtalho(searchParams.get("filter"), searchParams.get("lancamento"));
+    // Atalho para um tipo (?tipo=CHURRASCO): mostra todos dele.
+    if (!doAtalho && ehAlmoxarifado && ehEspecial(searchParams.get("tipo"))) return "TODAS";
     const escolhida = doAtalho ?? (ehAba(salvos.aba) ? salvos.aba : ABA_PADRAO);
     return abas.some((a) => a.aba === escolhida) ? escolhida : ABA_PADRAO;
   });
@@ -108,13 +119,14 @@ export default function ListaRequisicoes() {
       dataFinal: advDateEnd,
       painelAberto: showAdvanced,
       ordem,
+      tipo: tipo ?? "",
     });
-  }, [user?.id, aba, busca, filtroStatus, filtroLancamento, advDateStart, advDateEnd, showAdvanced, ordem]);
+  }, [user?.id, aba, busca, filtroStatus, filtroLancamento, advDateStart, advDateEnd, showAdvanced, ordem, tipo]);
 
   // O atalho do painel já virou aba guardada: tira da URL, senão um F5
   // depois de trocar de aba voltaria para a do atalho.
   useEffect(() => {
-    if (searchParams.has("filter") || searchParams.has("lancamento")) setSearchParams({}, { replace: true });
+    if (["filter", "lancamento", "tipo"].some((p) => searchParams.has(p))) setSearchParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -155,23 +167,36 @@ export default function ListaRequisicoes() {
     return result;
   }, [reqs, user?.perfil, user?.id, filtroStatus, filtroLancamento, advDateStart, advDateEnd]);
 
+  // As abas de situação contam só o tipo escolhido.
+  const doTipo = useMemo(
+    () => (tipo ? filtradas.filter((r) => tipoDa(r, especiais) === tipo) : filtradas),
+    [filtradas, tipo, especiais],
+  );
+
   const contagem = useMemo(() => {
     const n: Partial<Record<AbaRequisicoes, number>> = {};
-    for (const a of abas) if (a.conta) n[a.aba] = filtradas.filter((r) => estaNaAba(r, a.aba)).length;
+    for (const a of abas) if (a.conta) n[a.aba] = doTipo.filter((r) => estaNaAba(r, a.aba)).length;
     return n;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filtradas, ehAlmoxarifado]);
+  }, [doTipo, ehAlmoxarifado]);
 
   // Com busca, procura em todas as abas (como no e-mail): achar a #72 não
   // pode depender de saber em que aba ela está.
   const requisicoes = useMemo(
     () => buscaAdiada
-      ? filtradas.filter((r) => casaComBusca(r, buscaAdiada))
-      : filtradas.filter((r) => estaNaAba(r, aba)),
-    [filtradas, aba, buscaAdiada]
+      ? filtradas.filter((r) => casaComBusca(r, buscaAdiada) || contemTexto(especialDa(r, especiais)?.nome, buscaAdiada))
+      : doTipo.filter((r) => estaNaAba(r, aba)),
+    [filtradas, doTipo, aba, buscaAdiada, especiais]
   );
 
-  const grupos = useMemo(() => ordenarEmGrupos(requisicoes, ordem), [requisicoes, ordem]);
+  // Churrasco, jantar e evento vão pela data DELES: os próximos em cima. Quem
+  // escolher outra ordem no botão continua mandando.
+  const hoje = format(new Date(), "yyyy-MM-dd");
+  const grupos = useMemo(
+    () => (especial && !buscaAdiada && ordem === ORDEM_PADRAO ? agruparPorEvento(requisicoes, especiais, hoje) : ordenarEmGrupos(requisicoes, ordem)),
+    [requisicoes, ordem, especial, buscaAdiada, especiais, hoje],
+  );
+  const media = useMemo(() => (tipo === "CHURRASCO" ? mediaDeCarne(reqs, especiais) : null), [tipo, reqs, especiais]);
 
   const filtrosAtivos =
     filtroStatus !== "TODAS" || filtroLancamento !== "TODOS" || !!advDateStart || !!advDateEnd;
@@ -187,6 +212,17 @@ export default function ListaRequisicoes() {
     setAba(nova);
     setBusca("");
   };
+
+  // Procurar um churrasco é querer achar o evento, feito ou por fazer: abre
+  // com todos. Saindo dos especiais, volta para a fila do dia.
+  const trocarTipo = (novo: TipoRequisicao | null) => {
+    if (ehEspecial(novo) !== especial) setAba(ehEspecial(novo) ? "TODAS" : ABA_PADRAO);
+    setTipo(novo);
+    setBusca("");
+  };
+
+  // Vendo churrascos, "Nova" já abre na ficha do churrasco.
+  const hrefDaNova = dadosDoTipo(tipo ?? "BASICA").href;
 
   // Cada filtro ligado vira uma etiqueta acima da lista, com o X dele. Com os
   // filtros guardados entre telas, era fácil esquecer que um estava ligado.
@@ -246,7 +282,7 @@ export default function ListaRequisicoes() {
           >
             <RefreshCcw className={`w-4 h-4 ${updating ? "animate-spin" : ""}`} />
           </Button>
-          <Link to="/requisicoes/nova">
+          <Link to={hrefDaNova}>
             <Button title="Criar nova requisição" className={BOTAO_PRIMARIO}>
               <Plus className="h-4 w-4 mr-1.5" /> Nova
             </Button>
@@ -259,6 +295,8 @@ export default function ListaRequisicoes() {
           <strong>Atenção:</strong> Supabase não configurado.
         </div>
       )}
+
+      {ehAlmoxarifado && <BarraDeTipo tipo={buscaAdiada ? null : tipo} aoEscolher={trocarTipo} comTodos />}
 
       {/* Abas da fila de trabalho, no mesmo estilo das abas do resto do app.
           No celular viram duas linhas: rolar de lado escondia as últimas (foi
@@ -298,7 +336,7 @@ export default function ListaRequisicoes() {
             type="search"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder={ehAlmoxarifado ? "Buscar nº, item, setor ou pessoa" : "Buscar nº ou item"}
+            placeholder={ehAlmoxarifado ? "Buscar nº, item, setor ou evento" : "Buscar nº ou item"}
             aria-label="Buscar requisição por número, item, setor ou pessoa"
             className={`${CAMPO} w-full pl-9 pr-3 font-medium placeholder:font-normal placeholder:text-slate-400`}
           />
@@ -457,6 +495,12 @@ export default function ListaRequisicoes() {
         )}
       </div>
 
+      {media && media.n > 0 && !buscaAdiada && (
+        <p className="px-1 text-sm text-slate-600">
+          Média real de carne: <strong className="text-slate-800">{media.gramasPorPax} g por PAX</strong>
+        </p>
+      )}
+
       {loading ? (
         <div className="text-center py-10 text-slate-700 font-medium">
           Carregando requisições...
@@ -468,7 +512,9 @@ export default function ListaRequisicoes() {
               ? `Nenhuma requisição com ${textoDaBusca}${filtrosAtivos ? " nos filtros atuais" : ""}.`
               : filtrosAtivos
                 ? `Nada em “${rotuloDaAba}” com os filtros atuais.`
-                : aba === "A_FAZER"
+                : especial
+                  ? (aba === "TODAS" ? `Nenhum ${dadosDoTipo(tipo).rotulo.toLowerCase()} ainda.` : `Nenhum ${dadosDoTipo(tipo).rotulo.toLowerCase()} em “${rotuloDaAba}”.`)
+                  : aba === "A_FAZER"
                   ? (ehAlmoxarifado ? "Nada a fazer agora." : "Nenhuma requisição em aberto.")
                   : aba === "TODAS"
                     ? "Nenhuma requisição ainda."
@@ -491,7 +537,7 @@ export default function ListaRequisicoes() {
               Ver todas
             </Button>
           ) : !buscaAdiada ? (
-            <Link to="/requisicoes/nova">
+            <Link to={hrefDaNova}>
               <Button
                 variant="outline"
                 className="border-teal-600 text-teal-700 hover:bg-teal-50 font-bold"
@@ -519,6 +565,7 @@ export default function ListaRequisicoes() {
                   <RequisicaoCard
                     key={req.id}
                     req={req}
+                    especial={ehAlmoxarifado ? especialDa(req, especiais) : null}
                     buscaItem={numeroBuscado ? undefined : buscaAdiada}
                   />
                 ))}

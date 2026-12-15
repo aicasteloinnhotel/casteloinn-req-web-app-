@@ -43,6 +43,7 @@ import {
   MessageSquareWarning,
   ChevronRight,
   PackageSearch,
+  Tv,
 } from "lucide-react";
 
 interface GroupedItem {
@@ -531,6 +532,16 @@ export default function DashboardAlmoxarifado({
                 className="h-8 flex-1 min-w-0 border-0 bg-white text-amber-900 hover:bg-amber-50"
               />
             )}
+            {/* Abre noutra janela: arrastar para a TV e deixar em tela cheia. */}
+            <button
+              type="button"
+              onClick={() => window.open("/tv", "tv-almoxarifado", "popup,width=1280,height=720")}
+              title="Abrir o Modo TV"
+              aria-label="Abrir o Modo TV"
+              className="h-8 w-8 shrink-0 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
+            >
+              <Tv className="h-4 w-4" />
+            </button>
             <button
               type="button"
               onClick={onRefresh}

@@ -1,21 +1,23 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { getItens, createRequisicao, getUsuarios, getRequisicao, updateRequisicaoCompleta } from "@/services/api";
 import { Item } from "@/types";
 import { Button } from "@/components/ui/button";
-import { Trash2, Plus, ArrowLeft, Search, List, PauseCircle, MessageSquareWarning, Send, X, ChevronRight } from "lucide-react";
+import { Trash2, Plus, ArrowLeft, Search, List, PauseCircle, MessageSquareWarning, Send } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { playSound } from "@/lib/sounds";
 import { formatItemName, UNIDADE_PADRAO } from "@/lib/utils";
-import { formatarQtd, opcoesDeUnidade, rotuloUnidade, unidadesDoItem } from "@/lib/unidades";
-import { adicionarAoPedido, buscarItens, jaNoPedido, type LinhaPedido } from "@/lib/pedido";
-import { AdicionarAoPedido, Contador, nomeDaUnidade } from "@/components/AdicionarAoPedido";
-import { BOTAO_ICONE, BOTAO_ICONE_LIGADO, BOTAO_PRIMARIO, CAMPO, SELETOR, TITULO } from "@/lib/estilos";
+import { opcoesDeUnidade } from "@/lib/unidades";
+import { buscarItens, definirNoPedido, type LinhaPedido } from "@/lib/pedido";
+import { Contador } from "@/components/AdicionarAoPedido";
+import { MaterialDaBusca } from "@/components/MaterialDaBusca";
+import { useTelaLarga } from "@/hooks/useEspeciais";
+import { BOTAO_ICONE, BOTAO_PRIMARIO, CAMPO, SELETOR, TITULO } from "@/lib/estilos";
 import { useBloqueio } from "@/contexts/BloqueioContext";
 import { textoDoLimite, useDiasPedido } from "@/hooks/useDiasPedido";
 import { CalendarX2 } from "lucide-react";
-import { AbasTipoRequisicao } from "@/components/AbasTipoRequisicao";
+import { TipoDaNova } from "@/components/TipoRequisicao";
 
 type Rascunho = {
   selecionados: LinhaPedido[];
@@ -25,7 +27,8 @@ type Rascunho = {
 
 /** Caixa branca com linhas divididas: a mesma da tabela de Requisições. */
 const LISTA = "bg-white rounded-xl border border-slate-200 shadow-lg shadow-slate-200/50 overflow-hidden divide-y divide-slate-100";
-const ROTULO_DO_CAMPO = "text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1 block";
+/** Computador: a lista de materiais ocupa a altura que sobra na tela. */
+const ALTURA_LARGA = "h-[calc(100dvh-19rem)] min-h-80";
 
 /** Computador (mouse): depois de adicionar, o cursor volta para a busca. No
  *  celular não, senão o teclado abria sozinho a cada item. */
@@ -60,19 +63,15 @@ export default function NovaRequisicao() {
     if (bloqueadoHoje) playSound("bloqueio");
   }, [bloqueadoHoje]);
 
-  // Busca: o que foi digitado, a lista inteira aberta pelo botão, o material
-  // aberto para escolher quantidade e unidade.
+  // Busca: o que foi digitado e, no celular, a lista inteira aberta pelo botão.
+  const larga = useTelaLarga();
   const [busca, setBusca] = useState("");
   const [navegando, setNavegando] = useState(false);
-  // Material tocado: abre a folha de unidade e quantidade (AdicionarAoPedido).
-  const [aberto, setAberto] = useState<string | null>(null);
-  const [destaque, setDestaque] = useState<number | null>(null);
   const [alturaPainel, setAlturaPainel] = useState(360);
 
   const ancoraRef = useRef<HTMLDivElement>(null);
   const buscaRef = useRef<HTMLInputElement>(null);
   const painelRef = useRef<HTMLDivElement>(null);
-  const linhasRef = useRef<(HTMLDivElement | null)[]>([]);
 
   // Rascunho por usuário: em um tablet compartilhado, a chave única fazia o
   // pedido em andamento de uma camareira aparecer para a próxima que logasse.
@@ -184,7 +183,7 @@ export default function NovaRequisicao() {
     load();
   }, [user, id, isEditMode, navigate]);
 
-  const painelAberto = navegando || busca.trim().length > 0;
+  const painelAberto = larga || navegando || busca.trim().length > 0;
   const resultados = useMemo(
     () => (painelAberto ? buscarItens(estoqueItens, busca) : []),
     [painelAberto, busca, estoqueItens],
@@ -194,7 +193,7 @@ export default function NovaRequisicao() {
   // acompanha o pedaço da tela que está visível (visualViewport) e a lista
   // rola por dentro. Antes ela descia por baixo do teclado.
   useEffect(() => {
-    if (!painelAberto) return;
+    if (!painelAberto || larga) return;
     const vv = window.visualViewport;
     let quadro = 0;
     const medir = () => {
@@ -219,22 +218,14 @@ export default function NovaRequisicao() {
       window.removeEventListener("resize", medir);
       window.removeEventListener("scroll", medir, true);
     };
-  }, [painelAberto]);
+  }, [painelAberto, larga]);
 
   // Abriu a lista (primeira letra ou o botão): a busca sobe para o alto. Só ao
   // tocar no campo não bastava — com o pedido vazio a página era curta demais
   // para rolar, e o espaço de baixo só aparece quando a lista abre.
   useEffect(() => {
-    if (painelAberto) subirBusca();
-  }, [painelAberto]);
-
-  // Item recém-adicionado: fica verde-claro por um instante e aparece na tela.
-  useEffect(() => {
-    if (destaque === null) return;
-    linhasRef.current[destaque]?.scrollIntoView({ block: "nearest" });
-    const t = setTimeout(() => setDestaque(null), 1600);
-    return () => clearTimeout(t);
-  }, [destaque]);
+    if (painelAberto && !larga) subirBusca();
+  }, [painelAberto, larga]);
 
   /** Leva a busca para o alto da tela: o que aparece embaixo dela fica à vista. */
   const subirBusca = () => {
@@ -245,29 +236,26 @@ export default function NovaRequisicao() {
   const fecharPainel = () => {
     setBusca("");
     setNavegando(false);
-    setAberto(null);
   };
 
-  /** Tocou no material: abre a folha de unidade e quantidade, com o teclado fechado. */
-  const abrirItem = (item: Item) => {
-    buscaRef.current?.blur();
-    setAberto(item.id);
+  /** Um toque no "+": entra 1 na unidade tocada; depois, o contador da linha manda. */
+  const definir = useCallback((item: Item, unidade: string, quantidade: number | null) => {
+    setSelecionados((atuais) => definirNoPedido(atuais, item, unidade, quantidade));
+  }, []);
+
+  /** Enter na busca: pede o primeiro resultado e o cursor vai para a quantidade.
+   *  Com mais de uma unidade, para nos botões — a unidade é escolha da pessoa. */
+  const pedirPrimeiro = () => {
+    const linha = painelRef.current?.firstElementChild;
+    const quantidade = linha?.querySelector<HTMLInputElement>("input");
+    if (quantidade) return quantidade.focus();
+    const unidades = linha?.querySelectorAll<HTMLButtonElement>("button");
+    if (unidades?.length === 1) unidades[0].click();
+    else unidades?.[0]?.focus();
   };
 
-  const adicionarAberto = (quantidade: number, unidade: string) => {
-    const item = estoqueItens.find((i) => i.id === aberto);
-    if (!item) return;
-    const { linhas, posicao } = adicionarAoPedido(selecionados, { item_id: item.id, quantidade, unidade, item });
-    setSelecionados(linhas);
-    setAberto(null);
-    setBusca("");
-    // Confirma o que entrou, com as palavras da pessoa ("2 caixas", não "2 CX").
-    toast.success(`${formatarQtd(quantidade)} ${nomeDaUnidade(unidade, quantidade)} de ${formatItemName(item.nome)} no pedido`, { duration: 2500 });
-    // Na lista inteira, ela continua aberta para escolher o próximo; na busca,
-    // fecha e o item aparece destacado no pedido.
-    if (!navegando) setDestaque(posicao);
-    if (temMouse()) buscaRef.current?.focus();
-  };
+  /** Enter na quantidade: volta para a busca com o texto marcado, pronta para o próximo. */
+  const voltarParaBusca = useCallback(() => buscaRef.current?.focus(), []);
 
   /**
    * Remove na hora e oferece "Desfazer": tirar um item por engano tem volta,
@@ -372,7 +360,9 @@ export default function NovaRequisicao() {
         if (user?.perfil === "SOLICITANTE") {
           navigate("/");
         } else {
-          navigate("/requisicoes");
+          // "A fazer", de todos os tipos: a requisição nova aparece, mesmo que
+          // a lista estivesse em outra aba.
+          navigate("/requisicoes?filter=pendente");
         }
       }
     } catch (err: any) {
@@ -440,9 +430,29 @@ export default function NovaRequisicao() {
   }
 
   const total = selecionados.length;
+  const trocandoObs = obsAberta || !!observacao.trim();
+  // No celular, só olhando a lista, o teclado não abre sozinho por cima dela.
+  const digitarQuantidade = larga || !!busca.trim();
+  const cartaoObs = (
+    <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-2 sm:p-3 space-y-1">
+      <label htmlFor="observacao-pedido" className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-800">
+        <MessageSquareWarning className="h-4 w-4 shrink-0" /> Observação
+      </label>
+      <textarea
+        id="observacao-pedido"
+        rows={2}
+        autoFocus={obsAberta && !observacao}
+        value={observacao}
+        onChange={(e) => setObservacao(e.target.value)}
+        onBlur={() => { if (!observacao.trim()) setObsAberta(false); }}
+        placeholder="Ex.: entregar só amanhã; é para o evento de hoje à noite"
+        className="w-full rounded-lg border border-amber-300 bg-white px-2 py-1.5 sm:p-2.5 text-base text-slate-800 resize-y focus:outline-none focus:ring-2 focus:ring-amber-500"
+      />
+    </div>
+  );
 
   return (
-    <div className="space-y-3 sm:space-y-4 max-w-2xl mx-auto pb-4">
+    <div className="space-y-3 sm:space-y-4 max-w-2xl lg:max-w-5xl mx-auto pb-4 lg:pb-0">
       {/* Cabeçalho */}
       <div className="flex items-center gap-3">
         <Button
@@ -459,8 +469,8 @@ export default function NovaRequisicao() {
         </h1>
       </div>
 
-      {/* Almoxarifado: escolhe o tipo (básica, evento ou churrasco). */}
-      {!isEditMode && !ehSolicitante && <AbasTipoRequisicao />}
+      {/* Almoxarifado: o tipo. Tocar já abre a ficha dele. */}
+      {!isEditMode && !ehSolicitante && <TipoDaNova tipo="BASICA" />}
 
       {/* Edição feita pelo almoxarifado: diz de quem é o pedido, sem deixar trocar. */}
       {isEditMode && !ehSolicitante && donoDoPedido && (
@@ -469,250 +479,191 @@ export default function NovaRequisicao() {
         </div>
       )}
 
-      {/* Almoxarifado criando em nome de outra pessoa: um seletor só, sem cartão. */}
-      {!isEditMode && !ehSolicitante && (
-        <div>
-          <label htmlFor="pedido-para" className={ROTULO_DO_CAMPO}>Pedido para</label>
+      {/* Para quem é e a observação, numa linha só. */}
+      <div className="flex flex-wrap gap-2">
+        {!isEditMode && !ehSolicitante && (
           <select
-            id="pedido-para"
             value={selectedUserId}
             onChange={(e) => setSelectedUserId(e.target.value)}
-            className={`${SELETOR} w-full`}
+            aria-label="Pedido para"
+            className={`${SELETOR} flex-1 !w-auto min-w-[10rem]`}
           >
-            <option value="">Você mesmo ({user?.departamento})</option>
+            <option value="">Para você mesmo</option>
             {usuarios.map(u => (
-              <option key={u.id} value={u.id}>{u.nome} ({u.departamento})</option>
+              <option key={u.id} value={u.id}>Para {u.nome} ({u.departamento})</option>
             ))}
           </select>
-        </div>
-      )}
-
-      {/* Observação: à vista desde o começo, mas só como um botão discreto até
-          ser usada (o mesmo "Adicionar observação" da tela da requisição). */}
-      {obsAberta || observacao.trim() ? (
-        <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-2 sm:p-3 space-y-1">
-          <label htmlFor="observacao-pedido" className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-800">
-            <MessageSquareWarning className="h-4 w-4 shrink-0" /> Observação
-          </label>
-          <textarea
-            id="observacao-pedido"
-            rows={2}
-            autoFocus={obsAberta && !observacao}
-            value={observacao}
-            onChange={(e) => setObservacao(e.target.value)}
-            onBlur={() => { if (!observacao.trim()) setObsAberta(false); }}
-            placeholder="Ex.: entregar só amanhã; é para o evento de hoje à noite"
-            className="w-full rounded-lg border border-amber-300 bg-white px-2 py-1.5 sm:p-2.5 text-base text-slate-800 resize-y focus:outline-none focus:ring-2 focus:ring-amber-500"
-          />
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setObsAberta(true)}
-          className="inline-flex items-center justify-center gap-1.5 h-8 sm:h-9 px-3 rounded-lg border border-dashed border-slate-300 text-xs sm:text-sm font-semibold text-slate-600 hover:border-amber-400 hover:bg-amber-50 hover:text-amber-900 transition-colors"
-        >
-          <Plus className="h-4 w-4" /> Adicionar observação
-        </button>
-      )}
-
-      {/* Busca: presa no alto ao rolar. Os resultados ficam logo abaixo dela e
-          nunca passam por baixo do teclado. */}
-      <div ref={ancoraRef} className={`h-0 mb-0 ${ehSolicitante ? "scroll-mt-16" : ""}`} aria-hidden />
-      <div className={`sticky ${ehSolicitante ? "top-16" : "top-0"} z-20 -mx-1 px-1 py-1.5 bg-slate-50`}>
-        <div className="flex gap-2">
-          <div className="relative flex-1 min-w-0">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              ref={buscaRef}
-              type="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              value={busca}
-              onChange={(e) => { setBusca(e.target.value); setAberto(null); }}
-              onFocus={subirBusca}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && resultados[0]) {
-                  e.preventDefault();
-                  abrirItem(resultados[0]);
-                }
-                if (e.key === "Escape") fecharPainel();
-              }}
-              placeholder="Buscar material"
-              aria-label="Buscar material"
-              className={`${CAMPO} w-full pl-9 pr-3 text-base sm:text-sm font-medium placeholder:font-normal placeholder:text-slate-400`}
-            />
-          </div>
-          <Button
-            variant="outline"
-            onClick={() => {
-              if (navegando) {
-                fecharPainel();
-              } else {
-                setNavegando(true);
-                setAberto(null);
-              }
-            }}
-            title={navegando ? "Fechar a lista" : "Ver todos os materiais"}
-            aria-label={navegando ? "Fechar a lista" : "Ver todos os materiais"}
-            className={navegando ? BOTAO_ICONE_LIGADO : BOTAO_ICONE}
+        )}
+        {!trocandoObs && (
+          <button
+            type="button"
+            onClick={() => setObsAberta(true)}
+            className="inline-flex items-center justify-center gap-1.5 h-11 px-3 rounded-lg border border-dashed border-slate-300 text-sm font-semibold text-slate-600 hover:border-amber-400 hover:bg-amber-50 hover:text-amber-900 transition-colors"
           >
-            <List className="w-4 h-4" />
-          </Button>
-        </div>
+            <Plus className="h-4 w-4" /> Observação
+          </button>
+        )}
+      </div>
+      {trocandoObs && cartaoObs}
 
-        {painelAberto && (
-          <div
-            ref={painelRef}
-            style={{ maxHeight: alturaPainel }}
-            className={`mt-2 ${LISTA} overflow-y-auto overscroll-contain`}
-          >
-            <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-slate-50 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-500">
-              <span>
-                {resultados.length} {resultados.length === 1 ? "material" : "materiais"}
-              </span>
-              <button
-                type="button"
-                onClick={fecharPainel}
-                className="inline-flex items-center gap-1 h-7 px-2 -mr-2 rounded-md hover:bg-slate-200 hover:text-slate-700"
-              >
-                <X className="h-3.5 w-3.5" /> Fechar
-              </button>
+      {/* Celular: uma coluna, a busca presa no alto. Computador: os materiais
+          à esquerda e o pedido à direita, os dois sempre à vista. */}
+      <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start">
+        <div className="max-lg:contents lg:space-y-2">
+          <div ref={ancoraRef} className={`h-0 -mb-3 lg:hidden ${ehSolicitante ? "scroll-mt-16" : ""}`} aria-hidden />
+          <div className={`sticky ${ehSolicitante ? "top-16" : "top-0"} lg:static z-20 -mx-1 px-1 py-1.5 bg-slate-50`}>
+            <div className="flex gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <input
+                  ref={buscaRef}
+                  type="search"
+                  enterKeyHint="search"
+                  autoComplete="off"
+                  autoFocus={temMouse()}
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                  // Voltou para a busca: o texto de antes fica marcado, e a
+                  // próxima palavra já o substitui.
+                  onFocus={(e) => { e.target.select(); if (!larga) subirBusca(); }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && resultados[0] && busca.trim()) {
+                      e.preventDefault();
+                      pedirPrimeiro();
+                    }
+                    if (e.key === "Escape") fecharPainel();
+                  }}
+                  placeholder="Buscar material"
+                  aria-label="Buscar material"
+                  className={`${CAMPO} w-full pl-9 pr-3 text-base sm:text-sm font-medium placeholder:font-normal placeholder:text-slate-400`}
+                />
+              </div>
+              {!larga && (painelAberto ? (
+                <Button onClick={fecharPainel} className={BOTAO_PRIMARIO}>Pronto</Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  onClick={() => setNavegando(true)}
+                  title="Ver todos os materiais"
+                  aria-label="Ver todos os materiais"
+                  className={BOTAO_ICONE}
+                >
+                  <List className="w-4 h-4" />
+                </Button>
+              ))}
             </div>
 
-            {resultados.length === 0 && (
-              <p className="px-3 py-6 text-center text-sm font-medium text-slate-600">
-                Nenhum material com “{busca.trim()}”.
-              </p>
+            {painelAberto && (
+              <div
+                ref={painelRef}
+                style={larga ? undefined : { maxHeight: alturaPainel }}
+                className={`mt-2 ${LISTA} ${larga ? ALTURA_LARGA : ""} overflow-y-auto overscroll-contain`}
+              >
+                {resultados.length === 0 && (
+                  <p className="px-3 py-6 text-center text-sm font-medium text-slate-600">
+                    {busca.trim() ? `Nenhum material com “${busca.trim()}”.` : "Carregando materiais..."}
+                  </p>
+                )}
+                {resultados.map((item) => (
+                  <MaterialDaBusca
+                    key={item.id}
+                    item={item}
+                    noPedido={selecionados.filter((s) => s.item_id === item.id)}
+                    aoDefinir={definir}
+                    digitarQuantidade={digitarQuantidade}
+                    aoConfirmar={voltarParaBusca}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* O PEDIDO. No celular, some enquanto busca (volta no Pronto); o
+            espaço deixa a busca subir até o alto mesmo com o pedido vazio. */}
+        {painelAberto && !larga ? (
+          <div className="h-[70vh]" aria-hidden />
+        ) : (
+          <div className="min-w-0 flex flex-col gap-3 lg:pt-1.5">
+            {total === 0 ? (
+              larga && <p className="px-1 text-sm text-slate-600">Toque na unidade do material para pedir.</p>
+            ) : (
+                <div className={LISTA}>
+                  {selecionados.map((s, idx) => {
+                    const nome = formatItemName(s.item?.nome);
+                    // Cadastro atual, não a cópia guardada no rascunho: um rascunho
+                    // antigo não conhece as unidades novas do item.
+                    const unidades = opcoesDeUnidade(estoqueItens.find((e) => e.id === s.item_id) ?? s.item, s.unidade);
+                    return (
+                      <div
+                        key={`${s.item_id}-${s.unidade}-${idx}`}
+                        className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-1.5 pl-3 pr-1 py-1 sm:gap-2 sm:py-1.5"
+                      >
+                        {/* Uma linha por item, como lista. A unidade fica entre a
+                            quantidade e a lixeira, para não remover sem querer. */}
+                        <div className="min-w-0 leading-tight">
+                          <p className="text-[13px] sm:text-sm font-bold text-slate-800 leading-tight [overflow-wrap:anywhere]">{nome}</p>
+                          {s.quantidade <= 0 && (
+                            <p className="text-[11px] font-bold text-red-600">Quantidade zerada</p>
+                          )}
+                        </div>
+                        <Contador
+                          valor={s.quantidade}
+                          aoMudar={(v) => alterarQuantidade(idx, v === "" ? 0 : v)}
+                          rotulo={`Quantidade de ${nome}`}
+                        />
+                        {unidades.length > 1 ? (
+                          <select
+                            value={s.unidade}
+                            onChange={(e) => alterarUnidade(idx, e.target.value)}
+                            aria-label={`Unidade de ${nome}`}
+                            className="h-9 w-[3.25rem] sm:w-16 rounded-lg border border-slate-200 bg-white px-0.5 text-xs font-bold text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+                          >
+                            {unidades.map((u) => (
+                              <option key={u} value={u}>{u}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="min-w-8 text-center text-xs font-bold text-slate-600">{s.unidade}</span>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleRemoverItem(idx)}
+                          aria-label={`Remover ${nome}`}
+                          title="Remover do pedido"
+                          className="h-9 w-8 shrink-0 text-red-500 hover:text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
             )}
 
-            {/* Tocar em qualquer ponto da linha abre a escolha de unidade e
-                quantidade (a seta das listas do app diz que abre algo). */}
-            {resultados.map((item) => {
-              const unidades = unidadesDoItem(item);
-              const ja = jaNoPedido(selecionados, item.id);
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => abrirItem(item)}
-                  className="w-full min-h-10 flex items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-50 active:bg-teal-50"
+            {/* Enviar: sempre à mão, preso no pé da tela. */}
+            {total > 0 && (
+              <div className="sticky bottom-3 z-20 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-1.5 pl-4 shadow-md">
+                <p className="flex-1 min-w-0 text-sm font-bold text-slate-700 whitespace-nowrap">
+                  {total} {total === 1 ? "item" : "itens"}
+                  <span className="font-medium text-slate-500 max-[359px]:hidden"> no pedido</span>
+                </p>
+                <Button
+                  onClick={handleSubmit}
+                  disabled={loading}
+                  className={`${BOTAO_PRIMARIO} shadow-none`}
                 >
-                  <span className="min-w-0 flex-1 leading-tight">
-                    <span className="text-[13px] sm:text-sm font-bold text-slate-800 [overflow-wrap:anywhere]">{item.nome}</span>{" "}
-                    <span className="text-[11px] font-semibold text-slate-500">{unidades.join(" · ")}</span>
-                  </span>
-                  {ja && (
-                    <span className="shrink-0 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-bold text-teal-700 whitespace-nowrap">
-                      {ja}
-                    </span>
-                  )}
-                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
-                </button>
-              );
-            })}
+                  <Send className="h-4 w-4" />
+                  {loading
+                    ? (isEditMode ? "Salvando..." : "Enviando...")
+                    : (isEditMode ? "Salvar alterações" : "Enviar requisição")}
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>
-
-      {/* Enquanto busca, só os resultados: o pedido volta ao fechar. O espaço
-          embaixo deixa a busca subir até o alto mesmo com o pedido vazio. */}
-      {painelAberto ? (
-        <div className="h-[70vh]" aria-hidden />
-      ) : total === 0 ? (
-        <div className="text-center py-10 px-4 bg-slate-50 rounded-xl border border-dashed border-slate-200/80 shadow-md shadow-slate-200/50">
-          <p className="text-slate-700 font-medium">Nenhum item no pedido.</p>
-        </div>
-      ) : (
-        <section className="space-y-2">
-          <h2 className="flex items-baseline gap-1.5 px-1 text-xs font-black uppercase tracking-wider text-slate-600">
-            Itens do pedido <span className="font-semibold text-slate-400">· {total}</span>
-          </h2>
-          <div className={LISTA}>
-            {selecionados.map((s, idx) => {
-              const nome = formatItemName(s.item?.nome);
-              // Cadastro atual, não a cópia guardada no rascunho: um rascunho
-              // antigo não conhece as unidades novas do item.
-              const unidades = opcoesDeUnidade(estoqueItens.find((e) => e.id === s.item_id) ?? s.item, s.unidade);
-              return (
-                <div
-                  key={`${s.item_id}-${s.unidade}-${idx}`}
-                  ref={(el) => { linhasRef.current[idx] = el; }}
-                  className={`grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-1.5 pl-3 pr-1 py-1 sm:gap-2 sm:py-1.5 transition-colors duration-700 ${
-                    destaque === idx ? "bg-teal-50" : ""
-                  }`}
-                >
-                  {/* Uma linha por item, como lista. A unidade fica entre a
-                      quantidade e a lixeira, para não remover sem querer. */}
-                  <div className="min-w-0 leading-tight">
-                    <p className="text-[13px] sm:text-sm font-bold text-slate-800 leading-tight [overflow-wrap:anywhere]">{nome}</p>
-                    {s.quantidade <= 0 && (
-                      <p className="text-[11px] font-bold text-red-600">Quantidade zerada</p>
-                    )}
-                  </div>
-                  <Contador
-                    valor={s.quantidade}
-                    aoMudar={(v) => alterarQuantidade(idx, v === "" ? 0 : v)}
-                    rotulo={`Quantidade de ${nome}`}
-                  />
-                  {unidades.length > 1 ? (
-                    <select
-                      value={s.unidade}
-                      onChange={(e) => alterarUnidade(idx, e.target.value)}
-                      aria-label={`Unidade de ${nome}`}
-                      className="h-9 w-[3.25rem] sm:w-16 rounded-lg border border-slate-200 bg-white px-0.5 text-xs font-bold text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-                    >
-                      {unidades.map((u) => (
-                        <option key={u} value={u}>{u}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <span className="min-w-8 text-center text-xs font-bold text-slate-600">{s.unidade}</span>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleRemoverItem(idx)}
-                    aria-label={`Remover ${nome}`}
-                    title="Remover do pedido"
-                    className="h-9 w-8 shrink-0 text-red-500 hover:text-red-700 hover:bg-red-50"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Enviar: sempre à mão, preso no pé da tela. Some enquanto busca, para
-          não ficar flutuando em cima do teclado. */}
-      {total > 0 && !painelAberto && (
-        <div className="sticky bottom-3 z-20 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-1.5 pl-4 shadow-md">
-          <p className="flex-1 min-w-0 text-sm font-bold text-slate-700 whitespace-nowrap">
-            {total} {total === 1 ? "item" : "itens"}
-            <span className="font-medium text-slate-500 max-[359px]:hidden"> no pedido</span>
-          </p>
-          <Button
-            onClick={handleSubmit}
-            disabled={loading}
-            className={`${BOTAO_PRIMARIO} shadow-none`}
-          >
-            <Send className="h-4 w-4" />
-            {loading
-              ? (isEditMode ? "Salvando..." : "Enviando...")
-              : (isEditMode ? "Salvar alterações" : "Enviar requisição")}
-          </Button>
-        </div>
-      )}
-
-      {/* Unidade e quantidade do material tocado: uma folha, um passo de cada vez. */}
-      <AdicionarAoPedido
-        item={estoqueItens.find((i) => i.id === aberto) ?? null}
-        jaNoPedido={aberto ? jaNoPedido(selecionados, aberto) : undefined}
-        aoFechar={() => setAberto(null)}
-        aoAdicionar={adicionarAberto}
-      />
     </div>
   );
 }

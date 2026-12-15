@@ -366,6 +366,43 @@ export const getChurrascos = async (): Promise<Churrasco[]> => {
   return (data || []) as Churrasco[];
 };
 
+/** Todas as fichas de churrasco e de evento, sem as linhas da requisição (a lista já as tem). */
+export const getFichasEspeciais = async (): Promise<{ churrascos: Churrasco[]; eventos: Evento[] }> => {
+  if (!hasSupabaseKeys) return { churrascos: [], eventos: [] };
+  const [c, e] = await Promise.all([
+    supabase.from("churrascos").select("*"),
+    supabase.from("eventos").select("*"),
+  ]);
+  // Sem o AJUSTE_11/15 a tabela não existe: segue sem ela.
+  if (c.error) console.warn("Churrascos indisponíveis:", c.error.message);
+  if (e.error) console.warn("Eventos indisponíveis:", e.error.message);
+  return {
+    churrascos: (c.data || []) as Churrasco[],
+    eventos: ((e.data || []) as Evento[]).map((x) => ({ ...x, carnes: lerCarnes(x.carnes) })),
+  };
+};
+
+/**
+ * Só o que a TV mostra: o que está em aberto, a complementar que alguém está
+ * separando agora, e o que foi pedido ou entregue desde `desde`. A TV fica
+ * ligada o dia todo; baixar o histórico inteiro a cada mudança gastaria a cota
+ * do banco à toa.
+ */
+export const getRequisicoesDaTv = async (desde: Date): Promise<Requisicao[]> => {
+  if (!hasSupabaseKeys) return [];
+  const dia = desde.toISOString();
+  const { data, error } = await supabase
+    .from("requisicoes")
+    .select(
+      `id, codigo_requisicao, departamento, status, observacao, created_at, termo_aceito_em, requisicao_origem_id, locked_by, locked_at,
+      itens:requisicao_itens!requisicao_itens_requisicao_id_fkey(id, item_id, quantidade, unidade, quantidade_separada, unidade_separada, item:itens(nome, unidade))`,
+    )
+    .or(`status.in.(PENDENTE,SEPARANDO),and(status.eq.AGUARDANDO,locked_by.not.is.null),created_at.gte.${dia},termo_aceito_em.gte.${dia}`)
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  return (data || []) as unknown as Requisicao[];
+};
+
 /**
  * Cria o churrasco: a requisição (PENDENTE, setor de quem recebe) e, junto, os
  * dados do evento. Confere antes se o banco tem a tabela: sem isso a

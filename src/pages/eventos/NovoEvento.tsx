@@ -1,17 +1,18 @@
-import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Plus, Search, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { criarEvento, getItens, getParametrosCarne, getUsuarios, salvarParametrosCarne } from "@/services/api";
 import type { Item, Usuario } from "@/types";
+import { TipoDaNova } from "@/components/TipoRequisicao";
 import { toast } from "@/lib/toast";
 import { formatItemName } from "@/lib/utils";
 import { formatarQtd, opcoesDeUnidade } from "@/lib/unidades";
 import { buscarItens } from "@/lib/pedido";
 import { lerQuantidade } from "@/lib/devolucaoEmLote";
 import {
-  CHAVES_EVENTO, chaveDe, deGramas, kgValido, palpiteDoCorte, PARAMETROS_PADRAO, paraGramas, sugestaoKg, TIPOS_EVENTO,
+  CHAVES_EVENTO, chaveDe, deGramas, kgValido, palpiteDoCorte, PARAMETROS_PADRAO, paraGramas, sugestaoKg,
   type CorCarne, type ParametrosCarne, type TipoEvento,
 } from "@/lib/eventos";
 import { ABA, ABA_ATIVA, ABA_INATIVA, BOTAO_PRIMARIO, CAMPO, SELETOR, TITULO } from "@/lib/estilos";
@@ -71,7 +72,9 @@ export default function NovoEvento() {
   const [carregando, setCarregando] = useState(true);
   const [enviando, setEnviando] = useState(false);
 
-  const [tipo, setTipo] = useState<TipoEvento>("BUFFET");
+  // O tipo vem do seletor do topo (?tipo=JANTAR ou BUFFET).
+  const [consulta] = useSearchParams();
+  const tipo: TipoEvento = consulta.get("tipo") === "JANTAR" ? "JANTAR" : "BUFFET";
   const [nome, setNome] = useState("");
   const [data, setData] = useState(hoje());
   const [horario, setHorario] = useState("");
@@ -86,6 +89,7 @@ export default function NovoEvento() {
   const [buscaCarne, setBuscaCarne] = useState("");
   const [buscaOutro, setBuscaOutro] = useState("");
   const [outrosAberto, setOutrosAberto] = useState(false);
+  const [gramasAbertas, setGramasAbertas] = useState(false);
 
   useEffect(() => {
     let vivo = true;
@@ -98,10 +102,7 @@ export default function NovoEvento() {
         setUsuarios(ativosUs);
         setParams(ps);
         const r = lerRascunho();
-        let t: TipoEvento = "BUFFET";
         if (r) {
-          t = r.tipo === "JANTAR" ? "JANTAR" : "BUFFET";
-          setTipo(t);
           setNome(r.nome || ""); setData(r.data || hoje()); setHorario(r.horario || ""); setPax(r.pax || "");
           setGramas(r.gramas || {});
           const porId = new Map(ativos.map((i) => [i.id, i]));
@@ -116,7 +117,7 @@ export default function NovoEvento() {
           setOutros(os);
           setOutrosAberto(os.length > 0);
         }
-        setDonoId(r?.donoId && ativosUs.some((u) => u.id === r.donoId) ? r.donoId : donoPadrao(ativosUs, t));
+        setDonoId(r?.donoId && r.tipo === tipo && ativosUs.some((u) => u.id === r.donoId) ? r.donoId : donoPadrao(ativosUs, tipo));
       })
       .catch(() => toast.error("Não foi possível carregar os materiais."))
       .finally(() => vivo && setCarregando(false));
@@ -155,10 +156,13 @@ export default function NovoEvento() {
   const dono = usuarios.find((u) => u.id === donoId);
   const podeCriar = !!nomeFinal && !!dono && cortesValendo.length + outrosValendo.length > 0 && !enviando;
 
-  const mudarTipo = (t: TipoEvento) => {
-    setTipo(t);
-    setDonoId(donoPadrao(usuarios, t));
-  };
+  // Trocou Jantar ↔ Evento no topo: quem recebe acompanha; o resto fica.
+  const tipoAnterior = useRef(tipo);
+  useEffect(() => {
+    if (tipoAnterior.current === tipo) return;
+    tipoAnterior.current = tipo;
+    setDonoId(donoPadrao(usuarios, tipo));
+  }, [tipo, usuarios]);
 
   const mudarCorte = (itemId: string, mudanca: Partial<Corte>) =>
     setCortes((cs) => cs.map((c) => (c.item.id === itemId ? { ...c, ...mudanca } : c)));
@@ -235,25 +239,22 @@ export default function NovoEvento() {
   const achadosOutro = achar(buscaOutro);
 
   return (
-    <div className="max-w-3xl mx-auto space-y-4 pb-4">
+    <div className="max-w-3xl lg:max-w-5xl mx-auto space-y-4 pb-4">
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={() => navigate("/eventos")} aria-label="Voltar"
+        <Button variant="ghost" size="icon" onClick={() => navigate("/requisicoes")} aria-label="Voltar"
           className="rounded-full bg-slate-100 hover:bg-slate-200 text-teal-900 shrink-0">
           <ArrowLeft className="h-5 w-5" />
         </Button>
-        <h1 className={`${TITULO} min-w-0 flex-1`}>Novo Buffet</h1>
+        <h1 className={`${TITULO} min-w-0 flex-1`}>Nova requisição</h1>
       </div>
 
+      <TipoDaNova tipo={tipo} />
+
+      {/* Computador: o evento à esquerda, sempre à vista, e os itens à direita. */}
+      <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-5 lg:items-start">
+      <div className="space-y-4 lg:sticky lg:top-4">
       {/* EVENTO */}
       <section className={`${CAIXA} space-y-3`}>
-        <div role="radiogroup" aria-label="Tipo de evento" className="flex h-11 p-1 bg-slate-100 rounded-lg border border-slate-200">
-          {TIPOS_EVENTO.map(({ tipo: t, rotulo }) => (
-            <button key={t} type="button" role="radio" aria-checked={tipo === t} onClick={() => mudarTipo(t)}
-              className={`${ABA} ${tipo === t ? ABA_ATIVA : ABA_INATIVA}`}>
-              {rotulo}
-            </button>
-          ))}
-        </div>
         <div>
           <label htmlFor="ev-nome" className={ROTULO}>{tipo === "JANTAR" ? "Nome" : "Nome do Evento"}</label>
           <input id="ev-nome" value={nome} onChange={(e) => setNome(e.target.value)}
@@ -290,7 +291,8 @@ export default function NovoEvento() {
         </div>
       </section>
 
-      {/* GRAMAS POR PAX: as da planilha, editáveis neste evento. */}
+      {/* GRAMAS POR PAX: quase nunca mudam, ficam recolhidas. */}
+      {gramasAbertas || gramasMudadas.length > 0 ? (
       <section className={`${CAIXA} space-y-2`}>
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xs font-black uppercase tracking-wider text-slate-600">Carne por PAX</h2>
@@ -317,12 +319,24 @@ export default function NovoEvento() {
           ))}
         </div>
       </section>
+      ) : (
+        <button type="button" onClick={() => setGramasAbertas(true)}
+          className="w-full min-h-9 px-1 flex items-center gap-2 text-left text-xs text-slate-600 hover:text-teal-800">
+          <span className="min-w-0 truncate">
+            Por PAX: vermelha <strong>{paraGramas(params.vermelha_sem_osso)} g</strong>, branca <strong>{paraGramas(params.branca_sem_osso)} g</strong>
+          </span>
+          <span className="ml-auto shrink-0 font-bold text-teal-700">Mudar</span>
+        </button>
+      )}
 
+      </div>
+
+      <div className="space-y-4 min-w-0">
       {/* CARNES */}
       <section className="space-y-2">
         <h2 className="flex items-baseline gap-1.5 px-1 text-xs font-black uppercase tracking-wider text-slate-600">
           Carnes
-          <span className="font-semibold text-slate-400">· {kgTotal > 0 ? `${formatarQtd(kgTotal)} kg` : `${cortes.length} ${cortes.length === 1 ? "corte" : "cortes"}`}</span>
+          {kgTotal > 0 && <span className="font-semibold text-slate-500">· {formatarQtd(kgTotal)} kg</span>}
         </h2>
         <div className={LISTA}>
           {cortes.map((c) => {
@@ -461,6 +475,8 @@ export default function NovoEvento() {
           title={!nomeFinal ? "Informe o nome do Evento" : !dono ? "Escolha quem recebe" : cortesValendo.length + outrosValendo.length === 0 ? "Adicione uma carne" : undefined}>
           <Send className="h-4 w-4" /> {enviando ? "Criando..." : tipo === "JANTAR" ? "Criar Jantar" : "Criar Evento"}
         </Button>
+      </div>
+      </div>
       </div>
     </div>
   );

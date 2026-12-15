@@ -166,3 +166,29 @@ input[type='number']::-webkit-outer-spin-button {
 .tremer {
   animation: tremer 0.4s ease-in-out;
 }
+/* Modo TV: o cartão anda da fila para a separação e para entregue. */
+.tv-cartao {
+  transition: left 1s cubic-bezier(0.3, 0.8, 0.3, 1), top 1s cubic-bezier(0.3, 0.8, 0.3, 1),
+    width 0.9s ease, height 0.9s ease, background-color 0.7s, color 0.7s, border-color 0.7s;
+  animation: tv-chega 0.8s ease-out;
+}
+@keyframes tv-chega {
+  from { opacity: 0; transform: translateX(-3em); }
+}
+.tv-surge {
+  animation: tv-surge 0.7s 0.4s ease-out both;
+}
+@keyframes tv-surge {
+  from { opacity: 0; transform: translateY(1em); }
+}
+.tv-aviso {
+  animation: tv-aviso 6s ease-in-out both;
+}
+@keyframes tv-aviso {
+  0% { clip-path: inset(0 100% 0 0); }
+  9%, 91% { clip-path: inset(0 0 0 0); }
+  100% { clip-path: inset(0 0 0 100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-cartao, .tv-surge, .tv-aviso { animation: none; transition: none; }
+}

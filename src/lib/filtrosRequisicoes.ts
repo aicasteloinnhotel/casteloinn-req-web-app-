@@ -17,6 +17,8 @@ export type FiltrosRequisicoes = {
   dataInicial: string;
   dataFinal: string;
   painelAberto: boolean;
+  /** Tipo: TODOS, BASICA, CHURRASCO, JANTAR ou BUFFET (ver especiais.ts). */
+  tipo: string;
   /** Ordem da lista (ver ordemRequisicoes.ts). Não é filtro: não esconde nada. */
   ordem: string;
 };
@@ -25,7 +27,7 @@ const PREFIXO = "filtros_requisicoes:";
 
 /** Rotas que fazem parte do menu Requisições (lista, detalhe, separação, nova). */
 export const ehMenuRequisicoes = (caminho: string) =>
-  caminho === "/requisicoes" || caminho.startsWith("/requisicoes/");
+  /^\/(requisicoes|churrascos|eventos)(\/|$)/.test(caminho);
 
 // Por usuário: no mesmo aparelho, quem entra depois não herda o filtro de quem saiu.
 export const lerFiltros = (usuarioId?: string): Partial<FiltrosRequisicoes> => {

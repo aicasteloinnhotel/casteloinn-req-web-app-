@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Card, CardContent } from "@/components/ui/card";
 import { format } from "date-fns";
-import { Lock, ClipboardCheck, ClipboardList, Eye, Search, MessageSquareWarning } from "lucide-react";
+import { Lock, ClipboardCheck, ClipboardList, Eye, Search, MessageSquareWarning, Undo2 } from "lucide-react";
 import { PreviaRequisicao } from "@/components/PreviaRequisicao";
 import { useAuth } from "@/contexts/AuthContext";
 import { Requisicao } from "@/types";
@@ -11,13 +11,14 @@ import { contemTexto, foiEntregue, formatItemName, precisaLancar, unidadeDoItem 
 import { formatarQtd, quantidadeDevolvida, quantidadeQueSaiu, unidadeEntregue } from "@/lib/unidades";
 import { useNavigate } from "react-router-dom";
 import { textoDaObservacao } from "@/lib/observacao";
+import { dadosDoTipo, observacaoLivre, resumoDoEvento, type Especial } from "@/lib/especiais";
 
 /**
  * Colunas da tabela do computador: Nº, Setor, Solicitante, Itens, Pedida,
  * Status e a prévia. O cabeçalho e as linhas usam a mesma grade.
  */
 const COLUNAS =
-  "grid grid-cols-[4.5rem_minmax(0,1.3fr)_minmax(0,1fr)_2.75rem_6.5rem_minmax(8rem,16rem)_2.25rem] items-center gap-3";
+  "grid grid-cols-[4.5rem_minmax(0,1.6fr)_minmax(0,1fr)_2.75rem_6.5rem_minmax(8rem,16rem)_2.25rem] items-center gap-3";
 
 /** Cor da borda da esquerda: o status de relance, igual nas duas telas. */
 const BORDA_DO_STATUS: Record<string, string> = {
@@ -48,12 +49,20 @@ export function CabecalhoDaTabela() {
   );
 }
 
-export const RequisicaoCard = React.memo(({ req, buscaItem }: { req: Requisicao; buscaItem?: string }) => {
+export const RequisicaoCard = React.memo(({ req, buscaItem, especial = null }: {
+  req: Requisicao;
+  buscaItem?: string;
+  /** Churrasco, jantar ou evento: o cartão leva o nome dele, e não o do setor. */
+  especial?: Especial | null;
+}) => {
   const navigate = useNavigate();
   const { user } = useAuth();
 
   // Observação visível já na lista: dá para ver o aviso antes de abrir.
-  const obsNaLista = textoDaObservacao(req.observacao);
+  // No especial, o começo automático ("Churrasco: Corteva · 50 PAX") já é o título.
+  const obsNaLista = textoDaObservacao(observacaoLivre(req.observacao, especial));
+  const titulo = especial?.nome || req.departamento;
+  const linhaDoEvento = especial && [dadosDoTipo(especial.tipo).rotulo, resumoDoEvento(especial)].filter(Boolean).join(" · ");
   // A trava expira: sem checar o tempo, uma separação abandonada deixava o
   // selo "Em Atendimento" na lista para sempre.
   const isLockedByOther =
@@ -65,7 +74,14 @@ export const RequisicaoCard = React.memo(({ req, buscaItem }: { req: Requisicao;
   // dele (o seletor de lançamento da lista já era escondido pelo mesmo motivo).
   const mostraLancamento =
     user?.perfil === "ALMOXARIFADO" && (precisaLancar(req.status) || !!req.lancado);
-  const pilulaLancamento = !mostraLancamento ? null : req.lancado ? (
+  // Churrasco entregue e ainda sem contar o que sobrou: é isto que falta fazer,
+  // e o lançamento só libera depois.
+  const faltaVolta = !!especial?.churrasco && !req.lancado && !especial.churrasco.volta_conferida_em;
+  const pilulaLancamento = !mostraLancamento ? null : faltaVolta ? (
+    <span className="bg-violet-100 text-violet-800 border border-violet-200 text-[10px] px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 whitespace-nowrap">
+      <Undo2 className="w-3 h-3 shrink-0" /> CONTAR A VOLTA
+    </span>
+  ) : req.lancado ? (
     <span className="bg-emerald-600 text-white text-[10px] px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 whitespace-nowrap">
       <ClipboardCheck className="w-3 h-3 shrink-0" /> LANÇADA
     </span>
@@ -156,7 +172,7 @@ export const RequisicaoCard = React.memo(({ req, buscaItem }: { req: Requisicao;
           <p className="min-w-0 text-sm leading-snug text-slate-800 break-words">
             <span className="font-black">#{req.codigo_requisicao}</span>
             <span className="text-slate-300"> · </span>
-            <span className="font-bold">{req.departamento}</span>
+            <span className="font-bold">{titulo}</span>
           </p>
           {/* min-w-0: com ruptura + lançamento são três pílulas, e elas
               precisam poder quebrar linha no celular. */}
@@ -168,7 +184,8 @@ export const RequisicaoCard = React.memo(({ req, buscaItem }: { req: Requisicao;
         </div>
         <div className="flex items-center justify-between gap-2">
           <p className="min-w-0 truncate text-xs text-slate-600">
-            {req.usuario?.nome || "---"} · {qtdItens} {qtdItens === 1 ? "item" : "itens"} · {pedidaEm}
+            {/* No especial, a data que importa é a do evento. */}
+            {linhaDoEvento || req.usuario?.nome || "---"} · {qtdItens} {qtdItens === 1 ? "item" : "itens"}{!especial && ` · ${pedidaEm}`}
           </p>
           <button
             type="button"
@@ -189,7 +206,8 @@ export const RequisicaoCard = React.memo(({ req, buscaItem }: { req: Requisicao;
         <div className={COLUNAS}>
           <span className="font-black text-slate-800 tabular-nums">#{req.codigo_requisicao}</span>
           <div className="min-w-0">
-            <p className="font-bold text-slate-800 truncate" title={req.departamento}>{req.departamento}</p>
+            <p className="font-bold text-slate-800 truncate" title={titulo}>{titulo}</p>
+            {linhaDoEvento && <p className="text-xs text-slate-600 truncate">{linhaDoEvento}</p>}
             {linhaDaObservacao}
           </div>
           <p className="text-slate-600 truncate" title={req.usuario?.nome}>{req.usuario?.nome || "---"}</p>

@@ -55,3 +55,14 @@ export const jaNoPedido = (linhas: LinhaPedido[], itemId: string): string =>
     .filter((l) => l.item_id === itemId)
     .map((l) => `${l.quantidade.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} ${l.unidade}`)
     .join(" · ");
+
+/** Põe a quantidade exata de um material numa unidade; `null` tira a linha. */
+export const definirNoPedido = (
+  linhas: LinhaPedido[], item: Item, unidade: string, quantidade: number | null,
+): LinhaPedido[] => {
+  const posicao = linhas.findIndex((l) => l.item_id === item.id && l.unidade === unidade);
+  if (quantidade === null) return linhas.filter((_, i) => i !== posicao);
+  const q = Math.max(0, Math.round(quantidade * 1000) / 1000);
+  if (posicao < 0) return [...linhas, { item_id: item.id, quantidade: q, unidade, item }];
+  return linhas.map((l, i) => (i === posicao ? { ...l, quantidade: q } : l));
+};

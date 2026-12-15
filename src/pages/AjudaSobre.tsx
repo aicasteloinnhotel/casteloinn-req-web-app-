@@ -30,7 +30,7 @@ import {
   PackageMinus,
   Flame,
   UtensilsCrossed,
-  Tag,
+  Tag, Tv,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useInstallApp } from "@/hooks/useInstallApp";
@@ -256,7 +256,7 @@ export default function AjudaSobre() {
                 </li>
                 <li>
                   Tem algo importante (prazo, evento, cuidado com algum item)? Toque em{" "}
-                  <strong>Adicionar observação</strong>, logo no começo. Ela aparece em destaque,
+                  <strong>+ Observação</strong>, logo no começo. Ela aparece em destaque,
                   no topo, para quem separa.
                 </li>
                 <li>
@@ -264,13 +264,8 @@ export default function AjudaSobre() {
                   lista para ver todos.
                 </li>
                 <li>
-                  Toque no material. Abre uma janela: escolha a unidade (Caixa, Quilo…), a
-                  quantidade no − e +, e toque no botão verde (ele diz o que vai entrar, por
-                  exemplo “Adicionar 2 caixas”).
-                </li>
-                <li>
-                  Repita para cada material. O que já está no pedido aparece marcado na busca.
-                  Tirou um item sem querer? Toque em <strong>Desfazer</strong> no aviso.
+                  Ao lado do material, toque na unidade que quer (UN, CX, KG…): já entra 1 no pedido.
+                  Digite a quantidade e confirme (Enter): a busca fica pronta para o próximo.
                 </li>
                 <li>
                   Confira a lista (dá para mudar a quantidade e a unidade ali mesmo) e toque em{" "}
@@ -511,9 +506,9 @@ export default function AjudaSobre() {
                 <Topico icone={<Flame />} titulo="Churrasco">
                   <Passos>
                     <li>
-                      <strong>Nova Requisição</strong> → aba <strong>Churrasco</strong> → <strong>Novo</strong>:
+                      <strong>Nova Requisição</strong> → <strong>Churrasco</strong>:
                       empresa, data, horário, PAX e tipo. O app sugere quanto de carne levar (padrão: 500 g por
-                      PAX no pequeno, 470 g no grande). Mude as gramas em <strong>Carne por PAX</strong> só neste
+                      PAX no pequeno, 470 g no grande). Em <strong>Mudar</strong>, altere quem recebe ou as gramas só neste
                       churrasco, ou toque em <strong>Padrão do pequeno/grande</strong> para valer nos próximos.
                     </li>
                     <li>
@@ -545,16 +540,15 @@ export default function AjudaSobre() {
                     </li>
                   </Passos>
                   <p>
-                    Na aba <strong>Churrasco</strong> fica o histórico, com a média real de carne por PAX (o que saiu menos o que voltou). Material
+                    Em <strong>Requisições</strong>, toque em <strong>Churrasco</strong>, no alto: aparecem só eles, pela data do evento, com a média real de carne por PAX (o que saiu menos o que voltou). Material
                     que não aparece na busca precisa ser cadastrado antes em Controle de Itens.
                   </p>
                 </Topico>
 
-                <Topico icone={<UtensilsCrossed />} titulo="Buffet (Jantar e Eventos)">
+                <Topico icone={<UtensilsCrossed />} titulo="Jantar e Evento">
                   <Passos>
                     <li>
-                      <strong>Nova Requisição</strong> → aba <strong>Buffet</strong> → <strong>Novo</strong>:
-                      Jantar ou Eventos, nome, data, horário, PAX e quem recebe.
+                      <strong>Nova Requisição</strong> → <strong>Jantar</strong> ou <strong>Evento</strong>: nome, data, horário, PAX e quem recebe.
                     </li>
                     <li>
                       Em <strong>Carnes</strong>, busque cada corte. Marque <strong>Vermelha/Branca</strong> e{" "}
@@ -563,7 +557,7 @@ export default function AjudaSobre() {
                       170 g s/ osso e 220 g c/ osso). Pode digitar outra.
                     </li>
                     <li>
-                      As gramas podem mudar só neste Evento, em <strong>Carne por PAX</strong>. Para valer nos
+                      As gramas podem mudar só neste evento, em <strong>Mudar</strong>, na linha “Por PAX”. Para valer nos
                       próximos, toque em <strong>Salvar como padrão</strong>.
                     </li>
                     <li>
@@ -575,8 +569,18 @@ export default function AjudaSobre() {
                     </li>
                   </Passos>
                   <p>
-                    A aba <strong>Buffet</strong> mostra só os Jantares e Eventos já feitos. Eles também aparecem
-                    nas Requisições, junto com as outras.
+                    Em <strong>Requisições</strong>, toque em <strong>Jantar</strong> ou <strong>Evento</strong>, no
+                    alto: aparecem só eles, com os próximos em cima.
+                  </p>
+                </Topico>
+
+                <Topico icone={<Tv />} titulo="Modo TV">
+                  <p>
+                    No Painel, toque no ícone de <strong>TV</strong>, arraste a janela para a TV e toque em{" "}
+                    <strong>Tela cheia</strong> (Esc sai). À esquerda, as requisições que chegaram para separar.
+                    No meio, a que está sendo separada, com os itens riscados conforme são marcados no celular.
+                    À direita, os setores que pedem hoje, pelos dias marcados em Usuários (riscado = já pediu),
+                    e o que foi entregue. Não aparece nome de pessoa.
                   </p>
                 </Topico>
 
