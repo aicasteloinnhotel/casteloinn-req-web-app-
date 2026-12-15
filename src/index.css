@@ -4,6 +4,9 @@
 
 
 @custom-variant dark (&:is(.dark *));
+/* Celular pequeno, ou com letra/zoom aumentado: o Android entrega ao app uma
+   tela de uns 280px em vez de 360. */
+@custom-variant estreito (@media (max-width: 359.98px));
 
 @theme inline {
     --font-heading: var(--font-sans);
@@ -156,6 +159,25 @@ input[type='number']::-webkit-outer-spin-button {
  */
 #nl-badge-frame {
   display: none !important;
+}
+/* Dica que não cabe termina em "…", e não com a letra cortada. */
+input::placeholder {
+  text-overflow: ellipsis;
+}
+/* Tela estreita: o texto do botão quebra em duas linhas em vez de sair da
+   caixa, e seletor e data perdem margem para o conteúdo caber. */
+@media (max-width: 359.98px) {
+  [data-slot='button'] {
+    white-space: normal;
+    line-height: 1.15;
+  }
+  select,
+  input[type='date'] {
+    padding-inline: 6px !important;
+  }
+  input[type='date'] {
+    font-size: 13px !important;
+  }
 }
 /* Tremida de "não pode" (botão bloqueado / aviso de dia sem pedido). */
 @keyframes tremer {

@@ -195,7 +195,7 @@ function MarcarTodos({ todos, aoMudar }: { todos: boolean; aoMudar: () => void }
     <button
       type="button"
       onClick={aoMudar}
-      className="shrink-0 h-8 px-2 -mr-1 rounded-md text-xs font-bold text-teal-700 hover:bg-teal-50"
+      className="shrink-0 whitespace-nowrap h-8 px-2 -mr-1 rounded-md text-xs font-bold text-teal-700 hover:bg-teal-50"
     >
       {todos ? "Desmarcar" : "Marcar todos"}
     </button>
@@ -1114,7 +1114,7 @@ export default function ListaReposicao() {
                 onClick={() => abrirChegou(group)}
                 className="h-8 px-2.5 text-xs font-bold text-teal-700 border-teal-200 bg-white hover:bg-teal-50 shadow-none"
               >
-                <Check className="h-3.5 w-3.5" /> Chegou
+                <Check className="h-3.5 w-3.5 estreito:hidden" /> Chegou
               </Button>
             )}
             {menuDoItem(group, etapa, nome)}
@@ -1182,10 +1182,10 @@ export default function ListaReposicao() {
             placeholder="Buscar item..."
             className="flex-1"
           />
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 estreito:flex-wrap">
             <Button
               onClick={() => setShowAddModal(true)}
-              className={`${BOTAO_PRIMARIO} flex-1 sm:flex-none`}
+              className={`${BOTAO_PRIMARIO} flex-1 estreito:basis-full sm:flex-none`}
             >
               <Plus className="w-4 h-4 mr-2" />
               Adicionar item
@@ -1575,11 +1575,11 @@ export default function ListaReposicao() {
                   key={item.id} 
                   className="flex flex-col sm:flex-row justify-between sm:items-center p-4 bg-slate-50/60 border border-slate-200/80 rounded-xl gap-3 text-sm hover:border-slate-300 transition-colors"
                 >
-                  <div>
-                    <div className="font-bold text-slate-900 text-base">
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 text-base [overflow-wrap:anywhere]">
                       {formatItemName(item.item?.nome) || "Item"}
                     </div>
-                    <div className="text-xs text-slate-500 flex items-center gap-2 mt-1">
+                    <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 mt-1">
                       <span>Quantidade: <strong className="text-slate-800">{item.quantidade} {item.unidade || item.item?.unidade || 'UN'}</strong></span>
                       <span>•</span>
                       <span>Origem: {item.tipo_origem === 'RUPTURA' ? `Requisição #${item.requisicao?.codigo_requisicao || '?'}` : 'Manual'}</span>

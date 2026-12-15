@@ -108,7 +108,7 @@ export function BotaoSuspenderRequisicoes({
         title="Suspender novas requisições (inventário)"
         className={`h-9 border-amber-300 bg-white px-3 text-xs font-bold text-amber-900 hover:bg-amber-50 ${className}`}
       >
-        <PauseCircle className="mr-1.5 h-4 w-4" /> {curto ? "Pausar" : "Pausar requisições"}
+        <PauseCircle className={`h-4 w-4 ${curto ? "max-sm:hidden" : "mr-1.5"}`} /> {curto ? "Pausar" : "Pausar requisições"}
       </Button>
 
       <Dialog open={aberto} onOpenChange={setAberto}>

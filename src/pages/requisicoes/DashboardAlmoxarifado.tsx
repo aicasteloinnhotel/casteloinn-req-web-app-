@@ -512,7 +512,7 @@ export default function DashboardAlmoxarifado({
           <div className="min-w-0">
             <p className="text-xs font-semibold text-teal-100/90 leading-tight">{saudacao(new Date(agora))},</p>
             <h1
-              className="text-base sm:text-lg font-black leading-tight tracking-tight break-words"
+              className="text-base estreito:text-[13px] sm:text-lg font-black leading-tight tracking-tight break-words"
               title={user?.nome || undefined}
             >
               {primeiroNome(user?.nome) || "Equipe"}
@@ -521,7 +521,7 @@ export default function DashboardAlmoxarifado({
               {format(new Date(agora), "EEE, dd/MM", { locale: ptBR })} · atualizado às {format(lastUpdated, "HH:mm")}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 estreito:flex-wrap">
             {/* Pausa para inventário. Ligada, quem libera é a faixa do topo;
                 aqui só fica o aviso. */}
             {bloqueio.ativo ? (
@@ -529,7 +529,7 @@ export default function DashboardAlmoxarifado({
             ) : (
               <BotaoSuspenderRequisicoes
                 curto
-                className="h-8 flex-1 min-w-0 border-0 bg-white text-amber-900 hover:bg-amber-50"
+                className="h-8 flex-1 min-w-0 max-sm:px-1 estreito:basis-full border-0 bg-white text-amber-900 hover:bg-amber-50"
               />
             )}
             {/* Abre noutra janela: arrastar para a TV e deixar em tela cheia. */}

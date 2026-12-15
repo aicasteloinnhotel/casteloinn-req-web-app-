@@ -1,12 +1,14 @@
 // Comprovante da entrega como IMAGEM (WhatsApp), feita para o gerente e o
-// diretor baterem o olho: o quê, quando, fotos e assinaturas. Compacta e quase
-// quadrada, para o WhatsApp mostrar inteira na conversa sem cortar.
+// diretor baterem o olho: o quê, quando, fotos e assinaturas. Até 4 fotos, a
+// folha cabe inteira na conversa do WhatsApp; com mais, ela cresce para baixo.
+// As fotos nunca são cortadas.
 // O resto (observação, evento, quem recebeu) vai no texto da mensagem.
 // Desenhada no canvas (não é print da tela). Não grava nada.
 import { format, parseISO } from "date-fns";
 import { antecedencia, tituloDoEvento, type DadosComprovante } from "@/lib/comprovanteTexto";
 import { gramasPorPax, totaisDoResumo, type LinhaResumo, type ResumoChurrasco } from "@/lib/churrasco";
 import { formatarQtd } from "@/lib/unidades";
+import { arrumarFotos, type BlocoDeFotos } from "@/lib/arrumarFotos";
 
 export interface DadosImagem extends DadosComprovante {
   statusTexto: string;
@@ -58,22 +60,30 @@ const caber = (ctx: CanvasRenderingContext2D, texto: string, largura: number) =>
   return t.trimEnd() + "…";
 };
 
-/** Foto preenchendo a área (corta as sobras, centralizada). */
-const fotoCobrindo = (ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number) => {
-  const r = Math.max(w / img.width, h / img.height);
-  const sw = w / r;
-  const sh = h / r;
-  ctx.save();
-  caixa(ctx, x, y, w, h, 14);
-  ctx.clip();
-  ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h);
-  ctx.restore();
+/**
+ * Foto do celular (12 MP ou mais) no tamanho que a folha usa. Dez originais
+ * abertas ao mesmo tempo derrubariam o navegador do celular. Null se não abrir.
+ */
+export const reduzirFoto = async (arquivo: Blob): Promise<Blob | null> => {
+  const url = URL.createObjectURL(arquivo);
+  try {
+    const img = await carregar(url);
+    if (!img?.width || !img.height) return null;
+    const r = Math.min(1, 1400 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.width * r));
+    c.height = Math.max(1, Math.round(img.height * r));
+    c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.9));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 };
 
 type Imagens = { entregou: HTMLImageElement | null; recebeu: HTMLImageElement | null; fotos: HTMLImageElement[] };
 
 /** Desenha a folha e devolve a altura usada. */
-const desenhar = (ctx: CanvasRenderingContext2D, d: DadosImagem, im: Imagens, hFotos: number): number => {
+const desenhar = (ctx: CanvasRenderingContext2D, d: DadosImagem, im: Imagens, bloco: BlocoDeFotos | null): number => {
   const fonte = (peso: number, tam: number) => (ctx.font = `${peso} ${tam}px ${FONTE}`);
   const L = W - 2 * P;
   ctx.textBaseline = "top";
@@ -108,20 +118,10 @@ const desenhar = (ctx: CanvasRenderingContext2D, d: DadosImagem, im: Imagens, hF
 
   let y = 156 + 28;
 
-  // Fotos: a prova mais forte, logo em cima. 1 a 3 numa linha só; 4 em 2x2.
-  // A altura do bloco vem de fora: encolhe quando a folha passaria de 4:5.
-  const n = im.fotos.length;
-  if (n) {
-    const g = 12;
-    if (n <= 3) {
-      const w = (L - (n - 1) * g) / n;
-      im.fotos.forEach((f, i) => fotoCobrindo(ctx, f, P + i * (w + g), y, w, hFotos));
-    } else {
-      const w = (L - g) / 2;
-      const h = (hFotos - g) / 2;
-      im.fotos.forEach((f, i) => fotoCobrindo(ctx, f, P + (i % 2) * (w + g), y + Math.floor(i / 2) * (h + g), w, h));
-    }
-    y += hFotos + 28;
+  // Fotos: a prova mais forte, logo em cima, sempre inteiras.
+  if (bloco?.altura) {
+    bloco.quadros.forEach((q, i) => ctx.drawImage(im.fotos[i], P + q.x, y + q.y, q.w, q.h));
+    y += bloco.altura + 28;
   }
 
   // Itens: quantidade entregue + nome, em colunas.
@@ -205,21 +205,17 @@ export const gerarImagemComprovante = async (d: DadosImagem): Promise<Blob> => {
     ]);
     const im: Imagens = { entregou, recebeu, fotos: fotos.filter((f): f is HTMLImageElement => !!f) };
 
-    // 1ª passada num canvas de 1 px só para medir a altura. Se a folha passar
-    // de 4:5, as fotos encolhem: mais alta que isso o WhatsApp corta a prévia
-    // e a pessoa precisa abrir a imagem.
+    // Mede a folha sem as fotos: até 4, elas usam o espaço que falta para 4:5
+    // (mais alta que isso, o WhatsApp corta a prévia). Com mais, a folha cresce.
     const teste = document.createElement("canvas").getContext("2d")!;
-    let hFotos = im.fotos.length === 3 ? 440 : 520;
-    let altura = desenhar(teste, d, im, hFotos);
-    if (im.fotos.length && altura > ALTURA_MAX) {
-      hFotos = Math.max(260, hFotos - (altura - ALTURA_MAX));
-      altura = desenhar(teste, d, im, hFotos);
-    }
+    const semFotos = desenhar(teste, d, im, null);
+    const bloco = arrumarFotos(im.fotos.map((f) => f.width / f.height), W - 2 * P, Math.max(300, ALTURA_MAX - semFotos - 28));
+    const altura = semFotos + (bloco.altura ? bloco.altura + 28 : 0);
 
     const canvas = document.createElement("canvas");
     canvas.width = W;
     canvas.height = Math.round(altura);
-    desenhar(canvas.getContext("2d")!, d, im, hFotos);
+    desenhar(canvas.getContext("2d")!, d, im, bloco);
     return await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Não foi possível gerar a imagem."))), "image/jpeg", 0.88),
     );

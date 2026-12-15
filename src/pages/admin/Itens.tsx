@@ -309,18 +309,18 @@ export default function Itens() {
             role="tab"
             aria-selected={activeTab === "relatorio"}
             onClick={() => setActiveTab("relatorio")}
-            className={`${ABA} ${activeTab === "relatorio" ? ABA_ATIVA : ABA_INATIVA}`}
+            className={`${ABA} estreito:px-1 ${activeTab === "relatorio" ? ABA_ATIVA : ABA_INATIVA}`}
           >
-            <BarChart3 className="w-4 h-4 shrink-0" /> Curva ABC
+            <BarChart3 className="w-4 h-4 shrink-0 estreito:hidden" /> Curva ABC
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === "gerenciar"}
             onClick={() => setActiveTab("gerenciar")}
-            className={`${ABA} ${activeTab === "gerenciar" ? ABA_ATIVA : ABA_INATIVA}`}
+            className={`${ABA} estreito:px-1 ${activeTab === "gerenciar" ? ABA_ATIVA : ABA_INATIVA}`}
           >
-            <Package className="w-4 h-4 shrink-0" /> Gerenciar Itens
+            <Package className="w-4 h-4 shrink-0 estreito:hidden" /> Gerenciar itens
           </button>
         </div>
       </div>
@@ -369,9 +369,9 @@ export default function Itens() {
               <Table>
                 <TableHeader className="bg-slate-50 sticky top-0 z-10">
                   <TableRow>
-                    <TableHead className="w-14 text-center font-bold text-slate-600">Pos.</TableHead>
+                    <TableHead className="w-14 estreito:w-9 estreito:px-1 text-center font-bold text-slate-600">Pos.</TableHead>
                     <TableHead className="font-bold text-slate-600">Item</TableHead>
-                    <TableHead className="w-32 text-right font-bold text-slate-600">Saída</TableHead>
+                    <TableHead className="w-32 estreito:w-20 text-right font-bold text-slate-600">Saída</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -386,7 +386,7 @@ export default function Itens() {
                         {item.nome}
                       </TableCell>
                       <TableCell className="text-right">
-                        <span className={`font-black px-3 py-1 rounded-full whitespace-nowrap ${item.valor > 0 ? 'text-teal-700 bg-teal-50' : 'text-slate-600 bg-slate-100'}`}>
+                        <span className={`font-black px-3 estreito:px-1.5 py-1 rounded-full whitespace-nowrap ${item.valor > 0 ? 'text-teal-700 bg-teal-50' : 'text-slate-600 bg-slate-100'}`}>
                           {item.valor} {item.unidade}
                         </span>
                       </TableCell>
@@ -477,7 +477,7 @@ export default function Itens() {
                       </div>
                     </TableHead>
                     <TableHead
-                      className="cursor-pointer hover:bg-slate-100 transition-colors select-none"
+                      className="hidden sm:table-cell cursor-pointer hover:bg-slate-100 transition-colors select-none"
                       onClick={() => handleSort('unidade')}
                     >
                       <div className="flex items-center gap-1">
@@ -520,8 +520,10 @@ export default function Itens() {
                             vence o break-words que a TableCell já traz. */}
                         <TableCell className="font-medium text-slate-800 whitespace-normal [overflow-wrap:anywhere]!">
                           {i.nome}
+                          {/* No celular a unidade vai embaixo: numa coluna, espremia o nome. */}
+                          <span className="sm:hidden block text-xs text-slate-600">{unidadesDoItem(i).join(", ")}</span>
                         </TableCell>
-                        <TableCell className="text-slate-600 font-medium text-xs sm:text-sm">
+                        <TableCell className="hidden sm:table-cell text-slate-600 font-medium text-sm">
                           {unidadesDoItem(i).join(", ")}
                         </TableCell>
                         <TableCell className="hidden md:table-cell">

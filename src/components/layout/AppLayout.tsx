@@ -70,9 +70,11 @@ export default function AppLayout() {
   };
 
   const handleMouseLeave = () => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    // Aberto, ele cobre a tela: fecha assim que o mouse sai.
     timeoutRef.current = setTimeout(() => {
       setIsCollapsed(true);
-    }, 2000);
+    }, 300);
   };
 
   const handleMenuClick = () => {
@@ -267,13 +269,15 @@ export default function AppLayout() {
 
   return (
     <div className="flex h-screen w-full bg-slate-50 dark:bg-teal-950 overflow-hidden">
-      {/* Desktop Sidebar */}
+      {/* Menu do computador: guarda só a faixa dos ícones e abre POR CIMA da tela.
+          Empurrando, espremia o conteúdo toda vez que o mouse passava. */}
+      <div className="relative z-40 hidden w-20 shrink-0 lg:block print:hidden">
       <aside 
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         className={cn(
-          "relative hidden flex-col border-r bg-white dark:bg-slate-900 lg:flex inset-y-0 z-20 print:hidden transition-all duration-300",
-          isCollapsed ? "w-20" : "w-64"
+          "absolute inset-y-0 left-0 flex flex-col overflow-hidden whitespace-nowrap bg-teal-900 transition-all duration-300",
+          isCollapsed ? "w-20" : "w-64 shadow-2xl"
         )}
       >
         <div className={cn(
@@ -290,6 +294,7 @@ export default function AppLayout() {
         </div>
         {renderUserProfile(isCollapsed)}
       </aside>
+      </div>
       
       <div className="flex flex-1 flex-col min-w-0 h-full overflow-hidden">
         {/* Mobile Header */}

@@ -239,7 +239,7 @@ export default function NovoChurrasco() {
 
   return (
     <div className="max-w-3xl lg:max-w-5xl mx-auto space-y-4 pb-4">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 estreito:flex-wrap">
         <Button
           variant="ghost"
           size="icon"
@@ -256,7 +256,7 @@ export default function NovoChurrasco() {
           onClick={() => setConfirmandoPadrao(true)}
           disabled={linhas.length === 0}
           title="Os próximos churrascos começam com os itens desta ficha"
-          className="h-9 px-3 shrink-0 text-xs font-bold text-teal-700 border-teal-200 bg-white hover:bg-teal-50 shadow-none"
+          className="h-9 px-3 shrink-0 estreito:basis-full text-xs font-bold text-teal-700 border-teal-200 bg-white hover:bg-teal-50 shadow-none"
         >
           Salvar padrão
         </Button>
@@ -304,7 +304,7 @@ export default function NovoChurrasco() {
           </div>
         </div>
         {/* PAX estreito, Tipo largo: "Pequeno | Grande" cabe no celular. */}
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-3">
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] estreito:grid-cols-[3.5rem_minmax(0,1fr)] gap-3">
           <div>
             <label htmlFor="ch-pax" className={ROTULO}>PAX</label>
             <input id="ch-pax" type="text" inputMode="numeric" value={pax}
@@ -316,7 +316,7 @@ export default function NovoChurrasco() {
             <div role="radiogroup" aria-label="Tipo de churrasco" className="flex h-11 p-1 bg-slate-100 rounded-lg border border-slate-200">
               {(["PEQUENO", "GRANDE"] as TipoChurrasco[]).map((t) => (
                 <button key={t} type="button" role="radio" aria-checked={tipo === t} onClick={() => setTipo(t)}
-                  className={`${ABA} px-2 ${tipo === t ? ABA_ATIVA : ABA_INATIVA}`}>
+                  className={`${ABA} px-2 estreito:!px-1 ${tipo === t ? ABA_ATIVA : ABA_INATIVA}`}>
                   {t === "PEQUENO" ? "Pequeno" : "Grande"}
                 </button>
               ))}
@@ -401,8 +401,8 @@ export default function NovoChurrasco() {
             </h2>
             <div className={LISTA}>
               {doGrupo.map((l) => (
-                <div key={l.item.id} className={`grid grid-cols-[minmax(0,1fr)_4.5rem_4.25rem_2.25rem] items-center gap-1.5 pl-3 pr-1 py-1 sm:py-1.5 ${qtdDe(l) > 0 ? "bg-teal-50/50" : ""}`}>
-                  <label htmlFor={`qtd-${l.item.id}`} className="min-w-0 text-[13px] sm:text-sm leading-tight font-bold text-slate-800 [overflow-wrap:anywhere]">
+                <div key={l.item.id} className={`grid grid-cols-[minmax(0,1fr)_4.5rem_4.25rem_2.25rem] estreito:grid-cols-[minmax(0,1fr)_4.25rem_2.25rem] items-center gap-1.5 pl-3 pr-1 py-1 sm:py-1.5 ${qtdDe(l) > 0 ? "bg-teal-50/50" : ""}`}>
+                  <label htmlFor={`qtd-${l.item.id}`} className="min-w-0 estreito:col-span-full estreito:pt-1 text-[13px] sm:text-sm leading-tight font-bold text-slate-800 [overflow-wrap:anywhere]">
                     {formatItemName(l.item.nome)}
                   </label>
                   <input

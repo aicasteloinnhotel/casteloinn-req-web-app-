@@ -36,6 +36,19 @@ const almox = (texto: string): Mudanca => ({ texto, soAlmoxarifado: true });
 
 export const VERSOES: Versao[] = [
   {
+    versao: "1.21.1",
+    data: "15/12/2026",
+    titulo: "Fotos da entrega inteiras, até 10 no comprovante",
+    tituloTodos: "Textos cabem nos botões com a letra do celular grande",
+    mudancas: [
+      almox("No Compartilhar, as fotos não são mais cortadas. Com até 4, a imagem aparece inteira na conversa do WhatsApp; de 5 a 10, ela fica mais comprida."),
+      todos("No celular com letra ou zoom aumentado, os textos não saem mais dos botões e das caixas."),
+      almox("No computador, o menu lateral abre por cima da tela, sem espremer o que está aberto."),
+      almox("Jantar cadastrado com \"Jantar\" no nome não repete mais a palavra na etiqueta nem no comprovante do WhatsApp."),
+      almox("Na etiqueta, só os títulos, o nome e o peso dos itens ficam em negrito e maiúsculas."),
+    ],
+  },
+  {
     versao: "1.21",
     data: "15/12/2026",
     titulo: "A TV acompanha a entrega até a assinatura",

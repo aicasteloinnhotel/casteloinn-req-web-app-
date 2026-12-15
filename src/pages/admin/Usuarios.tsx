@@ -280,7 +280,7 @@ export default function Usuarios() {
           <CampoBusca
             valor={busca}
             onMudar={setBusca}
-            placeholder="Buscar por nome ou setor..."
+            placeholder="Nome ou setor"
             className="flex-1"
           />
           <Button
@@ -304,7 +304,7 @@ export default function Usuarios() {
           </Button>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex gap-2 estreito:grid">
           <select
             className={`${SELETOR} flex-1 sm:flex-none sm:w-40`}
             value={filtroPerfil}

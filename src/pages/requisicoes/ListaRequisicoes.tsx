@@ -230,7 +230,7 @@ export default function ListaRequisicoes() {
       )}
 
       {/* Cabeçalho: título e as duas ações da tela (Nova, atualizar). */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className={TITULO}>Requisições</h1>
         </div>
@@ -246,8 +246,8 @@ export default function ListaRequisicoes() {
             <RefreshCcw className={`w-4 h-4 ${updating ? "animate-spin" : ""}`} />
           </Button>
           <Link to={hrefDaNova}>
-            <Button title="Criar nova requisição" className={BOTAO_PRIMARIO}>
-              <Plus className="h-4 w-4 mr-1.5" /> Nova
+            <Button title="Criar nova requisição" className={`${BOTAO_PRIMARIO} estreito:px-3`}>
+              <Plus className="h-4 w-4 sm:mr-1.5" /> <span className="estreito:sr-only">Nova</span>
             </Button>
           </Link>
         </div>
@@ -295,7 +295,7 @@ export default function ListaRequisicoes() {
             type="search"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder={ehAlmoxarifado ? "Buscar nº, item, setor ou evento" : "Buscar nº ou item"}
+            placeholder={ehAlmoxarifado ? "Nº, item ou setor" : "Nº ou item"}
             aria-label="Buscar requisição por número, item, setor ou pessoa"
             className={`${CAMPO} w-full pl-9 pr-3 font-medium placeholder:font-normal placeholder:text-slate-400`}
           />
@@ -308,7 +308,7 @@ export default function ListaRequisicoes() {
           aria-controls="painel-filtros"
           className={`${BOTAO_SECUNDARIO} shrink-0 ${painelAberto ? "!bg-teal-50 !text-teal-700 !border-teal-200" : ""}`}
         >
-          <SlidersHorizontal className="w-4 h-4 mr-1.5" /> Filtros
+          <SlidersHorizontal className="w-4 h-4 sm:mr-1.5" /> Filtros
         </Button>
       </div>
 

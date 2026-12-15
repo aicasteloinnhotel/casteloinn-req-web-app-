@@ -23,9 +23,15 @@ export interface DadosComprovante {
 
 const dataHora = (iso: string) => format(new Date(iso), "dd/MM/yyyy 'às' HH:mm");
 
-/** "Churrasco TRUNFO", "Buffet OURO FINO", "Jantar". */
-export const tituloDoEvento = (ev: NonNullable<DadosComprovante["evento"]>) =>
-  `${ev.tipo || "Churrasco"} ${ev.empresa || ""}`.trim();
+/**
+ * "Churrasco TRUNFO", "Evento OURO FINO", "Jantar". Quem cadastrou como
+ * "JANTAR HOSPEDES" já disse o tipo no nome: não repete.
+ */
+export const tituloDoEvento = (ev: Pick<NonNullable<DadosComprovante["evento"]>, "tipo" | "empresa">) => {
+  const tipo = ev.tipo || "Churrasco";
+  const nome = (ev.empresa || "").trim();
+  return new RegExp(`^${tipo}s?(?![\\p{L}\\d])`, "iu").test(nome) ? nome : `${tipo} ${nome}`.trim();
+};
 
 /** "1 dia antes do evento", "no dia do evento"... Vazio se faltar data. */
 export const antecedencia = (entregueEm?: string | null, dataEvento?: string | null): string => {

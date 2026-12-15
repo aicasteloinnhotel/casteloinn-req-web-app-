@@ -56,7 +56,7 @@ export function ConviteInstalacao({ className = "" }: { className?: string }) {
   }
 
   return (
-    <div className={`flex items-center gap-3 rounded-xl border border-teal-200 bg-teal-50 p-3 ${className}`}>
+    <div className={`flex items-center gap-3 estreito:flex-wrap rounded-xl border border-teal-200 bg-teal-50 p-3 ${className}`}>
       <span className="shrink-0 rounded-full bg-teal-600 p-1.5 text-white">
         <Download className="h-4 w-4" />
       </span>
@@ -64,7 +64,7 @@ export function ConviteInstalacao({ className = "" }: { className?: string }) {
         <p className="text-sm font-bold leading-snug text-teal-900">Instale o app neste aparelho</p>
         <p className="text-xs leading-snug text-teal-800">Abre direto da tela inicial, como um aplicativo.</p>
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1 estreito:basis-full estreito:justify-end">
         <Button
           size="sm"
           onClick={instalar}

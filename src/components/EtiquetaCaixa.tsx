@@ -69,14 +69,14 @@ export function EtiquetaCaixa({ aberto, onFechar, dados }: { aberto: boolean; on
           </div>
           <div>
             <label htmlFor="et-uso" className={ROTULO}>Quando</label>
-            <input id="et-uso" value={uso} onChange={(e) => setUso(e.target.value)} placeholder="Ex.: QUA 10/12 · 19H"
-              className={`${CAMPO} w-full px-3 text-base sm:text-sm uppercase`} />
+            <input id="et-uso" value={uso} onChange={(e) => setUso(e.target.value)} placeholder="Ex.: Qua 10/12 · 19h"
+              className={`${CAMPO} w-full px-3 text-base sm:text-sm`} />
           </div>
           <div>
             <label htmlFor="et-info" className={ROTULO}>Informações</label>
             <textarea id="et-info" value={info} onChange={(e) => setInfo(e.target.value)} rows={3}
               placeholder="Cliente, empresa, observação..."
-              className={`${CAMPO.replace("h-11", "")} w-full px-3 py-2 text-base sm:text-sm uppercase resize-none`} />
+              className={`${CAMPO.replace("h-11", "")} w-full px-3 py-2 text-base sm:text-sm resize-none`} />
           </div>
           <div>
             <span className={ROTULO}>Nesta caixa</span>

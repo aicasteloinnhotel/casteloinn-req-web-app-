@@ -30,14 +30,15 @@ import {
   marcarVoltaChurrasco
 } from "@/services/api";
 import { CartaoEvento } from "@/components/CartaoEvento";
+import { rotuloDoTipo } from "@/lib/eventos";
 import { EtiquetaCaixa } from "@/components/EtiquetaCaixa";
-import { infoDaObservacao, pareceRefrigerado, textoDoUso, type DadosEtiqueta } from "@/lib/etiqueta";
+import { infoDaObservacao, pareceRefrigerado, semRepetir, textoDoUso, type DadosEtiqueta } from "@/lib/etiqueta";
 import { ObservacaoDestaque } from "@/components/ObservacaoDestaque";
 import { playSound } from "@/lib/sounds";
 import { imprimirPdf } from "@/lib/imprimir";
 import { textoDaObservacao } from "@/lib/observacao";
 import { calcularVolta } from "@/lib/devolucaoEmLote";
-import { montarComprovante, type DadosComprovante } from "@/lib/comprovanteTexto";
+import { montarComprovante, tituloDoEvento, type DadosComprovante } from "@/lib/comprovanteTexto";
 import type { DadosImagem } from "@/lib/comprovanteImagem";
 import { CompartilharEntrega } from "@/components/CompartilharEntrega";
 import { FichaChurrasco } from "@/components/FichaChurrasco";
@@ -421,9 +422,9 @@ export default function DetalheRequisicao() {
     // que o app escreve no evento/churrasco (já está no destino e no "quando").
     let info = infoDaObservacao(req.observacao, [/^(Churrasco|Jantar|Buffet|Evento):/i]);
     let destino = churrasco
-      ? `Churrasco ${churrasco.empresa}`
+      ? tituloDoEvento({ empresa: churrasco.empresa })
       : evento
-        ? evento.tipo === "JANTAR" && /^jantar$/i.test(evento.nome.trim()) ? "Jantar" : `${evento.tipo === "JANTAR" ? "Jantar" : "Evento"} ${evento.nome}`
+        ? tituloDoEvento({ tipo: rotuloDoTipo(evento.tipo), empresa: evento.nome })
         : req.departamento || "";
     // Pedido do próprio almoxarifado (ex.: carne de buffet lançada à mão):
     // o destino de verdade está na observação, na primeira linha.
@@ -433,10 +434,11 @@ export default function DetalheRequisicao() {
       info = resto.join("\n");
     }
     const ev = churrasco || evento;
+    const uso = ev ? textoDoUso(ev.data_evento, ev.horario, ev.pax) : "";
     return {
       destino,
-      info,
-      uso: ev ? textoDoUso(ev.data_evento, ev.horario, ev.pax) : "",
+      info: ev ? semRepetir(info, `${destino} ${uso}`) : info,
+      uso,
       codigo: req.codigo_requisicao,
       itens,
       refrigerado: pareceRefrigerado(itens.map((i) => i.nome)),
@@ -458,8 +460,8 @@ export default function DetalheRequisicao() {
             ? { empresa: churrasco.empresa, data: churrasco.data_evento, horario: churrasco.horario, pax: churrasco.pax }
             : evento
               ? {
-                  tipo: evento.tipo === "JANTAR" ? "Jantar" : "Evento",
-                  empresa: evento.tipo === "JANTAR" && /^jantar$/i.test(evento.nome.trim()) ? "" : evento.nome,
+                  tipo: rotuloDoTipo(evento.tipo),
+                  empresa: evento.nome,
                   data: evento.data_evento, horario: evento.horario, pax: evento.pax,
                 }
               : null,
@@ -1101,7 +1103,7 @@ export default function DetalheRequisicao() {
       type="button"
       onClick={() => setShowEtiqueta(true)}
       title="Imprimir etiqueta A4 para a caixa (destino e conteúdo)"
-      className="w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 rounded-lg text-sm font-medium transition-colors border text-teal-900 hover:bg-slate-100 border-slate-300 bg-white"
+      className="w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 estreito:px-2 rounded-lg text-sm font-medium transition-colors border text-teal-900 hover:bg-slate-100 border-slate-300 bg-white"
     >
       <Tag className="h-4 w-4" /> Etiqueta
     </button>
@@ -1195,7 +1197,7 @@ export default function DetalheRequisicao() {
 
   return (
     <div className="space-y-3 sm:space-y-6 max-w-3xl mx-auto pb-10 print:p-0 print:max-w-none">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 print:hidden border-b pb-3 sm:pb-4">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 sm:gap-4 print:hidden border-b pb-3 sm:pb-4">
         <div className="flex items-center gap-3">
           <Button
             variant="ghost"
@@ -1224,10 +1226,10 @@ export default function DetalheRequisicao() {
         {/* No topo, o editar só para o almoxarifado. Quem pediu tem as ações
             embaixo, grandes e separadas (ver "Ações" no fim da coluna). */}
         {req.status === "PENDENTE" && ehAlmoxarifado && (
-          <div className="grid grid-cols-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:flex sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+          <div className="grid grid-cols-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:flex sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
             <Button
               onClick={() => navigate(`/requisicoes/${req.id}/editar`)}
-              className="bg-teal-600 hover:bg-teal-700 text-white w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 rounded-lg text-sm font-medium transition-colors"
+              className="bg-teal-600 hover:bg-teal-700 text-white w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 estreito:px-2 rounded-lg text-sm font-medium transition-colors"
             >
               <Edit2 className="h-4 w-4" /> Editar
             </Button>
@@ -1237,11 +1239,11 @@ export default function DetalheRequisicao() {
 
         {/* Separando: só a etiqueta (é quando as caixas são montadas). */}
         {ehAlmoxarifado && req.status === "SEPARANDO" && !(podeExportarEImprimir || podeLancar) && (
-          <div className="grid grid-cols-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:flex sm:flex-row sm:items-center gap-2 w-full sm:w-auto">{botaoEtiqueta}</div>
+          <div className="grid grid-cols-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:flex sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">{botaoEtiqueta}</div>
         )}
 
         {(podeExportarEImprimir || podeLancar) && (
-          <div className="grid grid-cols-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:flex sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+          <div className="grid grid-cols-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:flex sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
             {/* Imprimir só depois de lançar no TOTVS. Antes disso o botão
                 aparece apagado; tocar nele explica e abre o lançamento. */}
             {podeExportarEImprimir && (
@@ -1250,7 +1252,7 @@ export default function DetalheRequisicao() {
                 onClick={handlePrint}
                 disabled={isExporting}
                 title={aguardaLancamento ? "Lance no TOTVS antes de imprimir" : "Imprimir o comprovante"}
-                className={`w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 rounded-lg text-sm font-medium transition-colors border ${
+                className={`w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 estreito:px-2 rounded-lg text-sm font-medium transition-colors border ${
                   aguardaLancamento
                     ? "border-slate-200 bg-slate-50 text-slate-400"
                     : "text-teal-900 hover:text-teal-950 hover:bg-slate-100 border-slate-300 bg-white"
@@ -1266,7 +1268,7 @@ export default function DetalheRequisicao() {
                 type="button"
                 onClick={() => setShowCompartilhar(true)}
                 title="Mandar o comprovante da entrega (WhatsApp)"
-                className="w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 rounded-lg text-sm font-medium transition-colors border text-teal-900 hover:bg-slate-100 border-slate-300 bg-white"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 estreito:px-2 rounded-lg text-sm font-medium transition-colors border text-teal-900 hover:bg-slate-100 border-slate-300 bg-white"
               >
                 <Share2 className="h-4 w-4" /> Compartilhar
               </button>
@@ -1278,7 +1280,7 @@ export default function DetalheRequisicao() {
                 type="button"
                 onClick={() => setShowResumo(true)}
                 title="Mandar o resumo do churrasco: foi, sobrou e consumiu (WhatsApp)"
-                className="w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 rounded-lg text-sm font-medium transition-colors border text-teal-900 hover:bg-slate-100 border-slate-300 bg-white"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 estreito:px-2 rounded-lg text-sm font-medium transition-colors border text-teal-900 hover:bg-slate-100 border-slate-300 bg-white"
               >
                 <Flame className="h-4 w-4" /> Resumo
               </button>
@@ -1299,7 +1301,7 @@ export default function DetalheRequisicao() {
                       ? "Conte a volta das carnes e bebidas antes de lançar"
                       : "Abrir os dados para lançar no TOTVS"
                 }
-                className={`w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 rounded-lg text-sm font-bold border transition-colors ${
+                className={`w-full sm:w-auto flex items-center justify-center gap-2 h-9 px-4 estreito:px-2 rounded-lg text-sm font-bold border transition-colors ${
                   req.lancado
                     ? "bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700"
                     : aguardaVolta
@@ -1589,7 +1591,7 @@ export default function DetalheRequisicao() {
               // adicionar). Todo roxo, o "Adicionar item" parecia devolução.
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4 flex flex-col gap-2 sm:gap-3 print:hidden">
                 <p className="text-sm font-bold text-slate-800">Mudou algo depois da entrega?</p>
-                <div className="grid grid-cols-2 sm:flex gap-2 [&>*:only-child]:col-span-2">
+                <div className="grid grid-cols-2 estreito:grid-cols-1 sm:flex gap-2 sm:[&>*:only-child]:col-span-2 max-sm:[&>*:only-child]:col-span-full">
                   {podeDevolver && (
                     <Button
                       onClick={() => abrirDevolucao(false)}
@@ -1597,7 +1599,7 @@ export default function DetalheRequisicao() {
                       disabled={updating}
                       className="h-10 sm:h-11 px-2 max-sm:text-xs sm:flex-1 border-violet-300 bg-white text-violet-800 hover:bg-violet-100 hover:text-violet-900 font-bold"
                     >
-                      <PackageMinus className="h-4 w-4 mr-2" /> Registrar devolução
+                      <PackageMinus className="h-4 w-4 sm:mr-2" /> Registrar devolução
                     </Button>
                   )}
                   {podeAdicionarItem && (
@@ -1607,7 +1609,7 @@ export default function DetalheRequisicao() {
                       disabled={updating}
                       className="h-10 sm:h-11 px-2 max-sm:text-xs sm:flex-1 border-teal-300 bg-white text-teal-800 hover:bg-teal-50 hover:text-teal-900 font-bold"
                     >
-                      <PackagePlus className="h-4 w-4 mr-2" /> Adicionar item
+                      <PackagePlus className="h-4 w-4 sm:mr-2" /> Adicionar item
                     </Button>
                   )}
                 </div>
@@ -1824,7 +1826,7 @@ export default function DetalheRequisicao() {
             {/* Todos os itens de uma vez: saiu, quanto voltou e o que fica para
                 lançar, calculado na hora. Em branco = não voltou nada. */}
             <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-              <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_3.75rem] items-center gap-2 bg-slate-50 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_3.75rem] estreito:grid-cols-[minmax(0,1fr)_3.5rem_2.75rem] estreito:px-2 items-center gap-2 bg-slate-50 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 <span>Item · saiu</span>
                 <span className="text-center">Voltou</span>
                 <span className="text-right">Lança</span>
@@ -1847,7 +1849,7 @@ export default function DetalheRequisicao() {
                       </li>
                     )}
                     <li
-                      className={`grid grid-cols-[minmax(0,1fr)_4.5rem_3.75rem] items-center gap-2 px-3 py-2 ${mexeu ? "bg-violet-50/60" : ""}`}
+                      className={`grid grid-cols-[minmax(0,1fr)_4.5rem_3.75rem] estreito:grid-cols-[minmax(0,1fr)_3.5rem_2.75rem] estreito:px-2 items-center gap-2 px-3 py-2 ${mexeu ? "bg-violet-50/60" : ""}`}
                     >
                       <label htmlFor={`volta-${l.id}`} className="min-w-0">
                         <span className="block text-sm font-bold text-slate-800 [overflow-wrap:anywhere]">
@@ -2112,7 +2114,7 @@ export default function DetalheRequisicao() {
               </div>
               <div className="bg-slate-50 border-2 border-slate-300 rounded-lg p-3">
                 <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Data</p>
-                <p className="text-xl font-black text-slate-800 tabular-nums">
+                <p className="text-xl estreito:text-sm font-black text-slate-800 tabular-nums">
                   {format(new Date(dataDaEntrega), "dd/MM/yyyy")}
                 </p>
                 {format(new Date(dataDaEntrega), "dd/MM/yyyy") !== format(new Date(req.created_at), "dd/MM/yyyy") && (
@@ -2125,7 +2127,7 @@ export default function DetalheRequisicao() {
 
             {/* Colunas na mesma ordem e com os mesmos rótulos da aba Detalhe. */}
             <div className="border border-slate-200 rounded-lg overflow-hidden">
-              <div className="grid grid-cols-[1.5rem_1fr_3rem_4rem] gap-2 bg-slate-100 px-3 py-2 text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+              <div className="grid grid-cols-[1.5rem_minmax(0,1fr)_3rem_4rem] estreito:grid-cols-[1.25rem_minmax(0,1fr)_2rem_3rem] estreito:gap-1.5 estreito:px-2 gap-2 bg-slate-100 px-3 py-2 text-[10px] font-bold text-slate-600 uppercase tracking-wider">
                 <span aria-hidden="true" />
                 <span>Descrição do Item</span>
                 <span className="text-center">Unid.</span>
@@ -2144,7 +2146,7 @@ export default function DetalheRequisicao() {
                       onClick={() => marcarLinhaLancada(linha.id)}
                       aria-pressed={feita}
                       title={req.lancado ? undefined : feita ? "Desmarcar" : "Marcar como já digitado no TOTVS"}
-                      className={`w-full text-left grid grid-cols-[1.5rem_1fr_3rem_4rem] gap-2 px-3 py-2.5 items-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500 disabled:cursor-default ${
+                      className={`w-full text-left grid grid-cols-[1.5rem_minmax(0,1fr)_3rem_4rem] estreito:grid-cols-[1.25rem_minmax(0,1fr)_2rem_3rem] estreito:gap-1.5 estreito:px-2 gap-2 px-3 py-2.5 items-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500 disabled:cursor-default ${
                         feita
                           ? "bg-emerald-50/70 hover:bg-emerald-50"
                           : proxima

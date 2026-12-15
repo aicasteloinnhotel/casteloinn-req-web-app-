@@ -6,11 +6,10 @@ import { Camera, Loader2, Send, X } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO } from "@/lib/estilos";
-import { gerarImagemComprovante, gerarImagemResumo, type DadosImagem } from "@/lib/comprovanteImagem";
+import { gerarImagemComprovante, gerarImagemResumo, reduzirFoto, type DadosImagem } from "@/lib/comprovanteImagem";
 import type { ResumoChurrasco } from "@/lib/churrasco";
+import { MAX_FOTOS } from "@/lib/arrumarFotos";
 import { toast } from "@/lib/toast";
-
-const MAX_FOTOS = 4;
 
 interface Props {
   aberto: boolean;
@@ -26,14 +25,19 @@ interface Props {
 export function CompartilharEntrega({ aberto, onFechar, carregarDados, texto, nomeArquivo, resumo }: Props) {
   const noResumo = !!resumo;
   const [dados, setDados] = useState<DadosImagem | null>(null);
-  const [fotos, setFotos] = useState<File[]>([]);
+  const [fotos, setFotos] = useState<Blob[]>([]);
   const [imagem, setImagem] = useState<Blob | null>(null);
   const [previa, setPrevia] = useState<string | null>(null);
   const [gerando, setGerando] = useState(false);
+  const [preparando, setPreparando] = useState(false);
+  /** Muda ao abrir e fechar: foto que termina de preparar depois não entra na próxima. */
+  const vez = useRef(0);
   const entradaFoto = useRef<HTMLInputElement>(null);
 
   // Ao abrir: busca os dados (assinaturas) uma vez. Ao fechar: limpa tudo.
   useEffect(() => {
+    vez.current += 1;
+    setPreparando(false);
     if (!aberto) {
       setDados(null);
       setFotos([]);
@@ -71,11 +75,25 @@ export function CompartilharEntrega({ aberto, onFechar, carregarDados, texto, no
   const miniaturas = React.useMemo(() => fotos.map((f) => URL.createObjectURL(f)), [fotos]);
   useEffect(() => () => miniaturas.forEach((u) => URL.revokeObjectURL(u)), [miniaturas]);
 
-  const adicionarFotos = (lista: FileList | null) => {
-    if (!lista?.length) return;
-    const novas = [...fotos, ...Array.from(lista).filter((f) => f.type.startsWith("image/"))];
-    if (novas.length > MAX_FOTOS) toast.info(`No máximo ${MAX_FOTOS} fotos.`);
-    setFotos(novas.slice(0, MAX_FOTOS));
+  const adicionarFotos = async (lista: FileList | null) => {
+    const escolhidas = Array.from(lista || []).filter((f) => f.type.startsWith("image/"));
+    if (!escolhidas.length) return;
+    const cabem = MAX_FOTOS - fotos.length;
+    if (escolhidas.length > cabem) toast.info(`No máximo ${MAX_FOTOS} fotos.`);
+    const minha = vez.current;
+    setPreparando(true);
+    const prontas: Blob[] = [];
+    let falhas = 0;
+    // Uma de cada vez: é o que segura a memória do celular.
+    for (const f of escolhidas.slice(0, cabem)) {
+      const pronta = await reduzirFoto(f).catch(() => null);
+      if (vez.current !== minha) return;
+      if (pronta) prontas.push(pronta);
+      else falhas += 1;
+    }
+    if (falhas) toast.error(falhas === 1 ? "Uma foto não abriu e ficou de fora." : `${falhas} fotos não abriram e ficaram de fora.`);
+    if (prontas.length) setFotos((atuais) => [...atuais, ...prontas].slice(0, MAX_FOTOS));
+    setPreparando(false);
   };
 
   const enviar = async () => {
@@ -121,7 +139,7 @@ export function CompartilharEntrega({ aberto, onFechar, carregarDados, texto, no
               <Loader2 className="h-6 w-6 animate-spin" />
             </div>
           )}
-          {gerando && previa && (
+          {(gerando || preparando) && previa && (
             <div className="absolute top-2 right-2 rounded-full bg-white/90 p-1.5 shadow">
               <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
             </div>
@@ -129,10 +147,10 @@ export function CompartilharEntrega({ aberto, onFechar, carregarDados, texto, no
         </div>
 
         {!noResumo && fotos.length > 0 && (
-          <div className="flex gap-2 overflow-x-auto">
+          <div className="flex gap-2 overflow-x-auto pt-2 pr-2">
             {miniaturas.map((u, i) => (
               <div key={u} className="relative shrink-0">
-                <img src={u} alt={`Foto ${i + 1}`} className="h-16 w-16 rounded-lg object-cover border border-slate-200" />
+                <img src={u} alt={`Foto ${i + 1}`} className="h-16 w-auto rounded-lg border border-slate-200" />
                 <button
                   type="button"
                   onClick={() => setFotos(fotos.filter((_, k) => k !== i))}
@@ -160,13 +178,13 @@ export function CompartilharEntrega({ aberto, onFechar, carregarDados, texto, no
               type="button"
               variant="outline"
               className={BOTAO_SECUNDARIO}
-              disabled={fotos.length >= MAX_FOTOS}
+              disabled={preparando || fotos.length >= MAX_FOTOS}
               onClick={() => entradaFoto.current?.click()}
             >
               <Camera className="h-4 w-4 mr-2" /> Foto
             </Button>
           )}
-          <Button type="button" className={BOTAO_PRIMARIO} disabled={!imagem || gerando} onClick={enviar}>
+          <Button type="button" className={BOTAO_PRIMARIO} disabled={!imagem || gerando || preparando} onClick={enviar}>
             <Send className="h-4 w-4 mr-2" /> Enviar
           </Button>
         </div>
