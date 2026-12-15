@@ -36,6 +36,19 @@ const almox = (texto: string): Mudanca => ({ texto, soAlmoxarifado: true });
 
 export const VERSOES: Versao[] = [
   {
+    versao: "1.20.1",
+    data: "15/12/2026",
+    titulo: "Requisições com uma barra só e TV com quem já pediu",
+    tituloTodos: "Filtros de Requisições em um botão só",
+    mudancas: [
+      todos("Em Requisições, as abas mostram só o que está em andamento e Todas. Situação e período ficam no botão Filtros."),
+      almox("Tipo (churrasco, jantar, evento) e ordem da lista também estão em Filtros."),
+      almox("Na TV, os setores do dia ficam em uma lista só, com Pediu ou Entregue na frente do nome."),
+      almox("Saiu da TV o card de jantar, que aparecia mesmo com o material já entregue."),
+      almox("O botão de tela cheia da TV virou um ícone que some com o mouse parado."),
+    ],
+  },
+  {
     versao: "1.20",
     data: "15/12/2026",
     titulo: "A separação aparece na TV do almoxarifado",

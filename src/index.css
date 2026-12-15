@@ -166,7 +166,7 @@ input[type='number']::-webkit-outer-spin-button {
 .tremer {
   animation: tremer 0.4s ease-in-out;
 }
-/* Modo TV: o cartão anda da fila para a separação e para entregue. */
+/* Modo TV: o cartão anda da fila para a separação. */
 .tv-cartao {
   transition: left 1s cubic-bezier(0.3, 0.8, 0.3, 1), top 1s cubic-bezier(0.3, 0.8, 0.3, 1),
     width 0.9s ease, height 0.9s ease, background-color 0.7s, color 0.7s, border-color 0.7s;

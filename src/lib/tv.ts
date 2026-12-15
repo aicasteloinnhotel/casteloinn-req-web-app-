@@ -12,8 +12,6 @@ export interface QuadroDaTv {
   /** Chegaram e ninguém começou, a mais antiga primeiro. */
   fila: Requisicao[];
   separando: Requisicao[];
-  /** Entregues hoje, a mais nova primeiro. */
-  entregues: Requisicao[];
 }
 
 export const inicioDoDia = (agora: number): number => new Date(agora).setHours(0, 0, 0, 0);
@@ -34,21 +32,19 @@ const emSeparacao = (r: Requisicao, agora: number): boolean => {
 export function montarQuadro(reqs: Requisicao[], agora: number): QuadroDaTv {
   const t = (iso?: string | null) => (iso ? new Date(iso).getTime() : 0);
   const porChegada = (a: Requisicao, b: Requisicao) => t(a.created_at) - t(b.created_at);
-  const hoje = inicioDoDia(agora);
   return {
     fila: reqs.filter((r) => r.status === "PENDENTE").sort(porChegada),
     separando: reqs.filter((r) => emSeparacao(r, agora)).sort(porChegada),
-    // Ruptura total: nada saiu, então não é entrega.
-    entregues: reqs
-      .filter((r) => foiEntregue(r.status) && r.status !== "RUPTURA_TOTAL" && t(r.termo_aceito_em) >= hoje)
-      .sort((a, b) => t(b.termo_aceito_em) - t(a.termo_aceito_em)),
   };
 }
 
-export interface SetorDoDia { setor: string; pediu: boolean }
+/** Vazio = ainda não pediu. */
+export type SituacaoDoSetor = "" | "Pediu" | "Entregue";
+export interface SetorDoDia { setor: string; situacao: SituacaoDoSetor }
 
 /**
- * Os setores que pedem hoje (pelos dias marcados no cadastro) e se já pediram.
+ * Os setores que pedem hoje (pelos dias marcados no cadastro) e em que pé está
+ * o pedido de cada um. Com mais de um no dia, só é "Entregue" quando todos foram.
  * Quem não tem dia marcado só aparece quando pede: não dá para cobrar.
  * Não contam a complementar (nasce sozinha), a cancelada e churrasco, jantar e
  * evento, que são criados pelo almoxarifado no nome do setor.
@@ -63,16 +59,23 @@ export function setoresDoDia(
     .filter((u) => u.ativo && u.perfil === "SOLICITANTE" && temRegra(u.dias_pedido) && podePedirNoDia(u.dias_pedido, dia))
     .map((u) => nome(u.departamento));
   const comSolicitante = new Set(usuarios.filter((u) => u.perfil === "SOLICITANTE").map((u) => nome(u.departamento)));
-  const pediram = new Set(
-    reqs
-      .filter((r) => new Date(r.created_at).getTime() >= inicioDoDia(agora) && r.status !== "CANCELADA" && !r.requisicao_origem_id && tipoDa(r) === "BASICA")
-      .map((r) => nome(r.departamento))
-      .filter((s) => comSolicitante.has(s) || !doAlmoxarifado.has(s)),
-  );
-  return [...new Set([...esperados, ...pediram])]
+  const pedidos = new Map<string, Requisicao[]>();
+  for (const r of reqs) {
+    const setor = nome(r.departamento);
+    if (new Date(r.created_at).getTime() < inicioDoDia(agora) || r.status === "CANCELADA" || r.requisicao_origem_id || tipoDa(r) !== "BASICA") continue;
+    if (!comSolicitante.has(setor) && doAlmoxarifado.has(setor)) continue;
+    pedidos.set(setor, [...(pedidos.get(setor) || []), r]);
+  }
+  // Ruptura total: nada saiu, então não é entrega.
+  const entregue = (r: Requisicao) => foiEntregue(r.status) && r.status !== "RUPTURA_TOTAL";
+  const situacao = (setor: string): SituacaoDoSetor => {
+    const dele = pedidos.get(setor);
+    return !dele ? "" : dele.every(entregue) ? "Entregue" : "Pediu";
+  };
+  return [...new Set([...esperados, ...pedidos.keys()])]
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b, "pt-BR"))
-    .map((setor) => ({ setor, pediu: pediram.has(setor) }));
+    .map((setor) => ({ setor, situacao: situacao(setor) }));
 }
 
 /** Marcado no celular de quem separa: a quantidade separada já foi gravada. */
@@ -113,19 +116,6 @@ export const lugarSeparando = (i: number, total: number): Lugar => {
   const a = (100 - vao * (n - 1)) / n;
   return { ...COLUNAS.separando, y: i * (a + vao), a };
 };
-
-const LINHA_SETOR = 5.6;
-const ALTURA_ENTREGUE = 11;
-/** Até 6 setores em uma coluna; mais que isso, em duas. */
-export const colunasDeSetor = (n: number): number => (n > 6 ? 2 : 1);
-/** Onde a lista de setores acaba e o "Entregues hoje" começa, em %. */
-export const fimDosSetores = (n: number): number => (n === 0 ? 0 : Math.ceil(n / colunasDeSetor(n)) * LINHA_SETOR + 3);
-const TITULO_ENTREGUES = 7;
-export const topoDosEntregues = (setores: number): number => (setores === 0 ? 0 : fimDosSetores(setores) + TITULO_ENTREGUES);
-export const cabemEntregues = (setores: number): number => Math.floor((100 - topoDosEntregues(setores) + 1.6) / ALTURA_ENTREGUE);
-export const lugarEntregue = (i: number, setores: number): Lugar => ({
-  ...COLUNAS.dia, y: topoDosEntregues(setores) + i * ALTURA_ENTREGUE, a: ALTURA_ENTREGUE - 1.6,
-});
 
 /** Quantos itens do espelho cabem por vez. Uma coluna só: em duas, o nome era cortado. */
 export const linhasDoEspelho = (separacoes: number): number => (separacoes <= 1 ? 13 : separacoes === 2 ? 6 : 3);

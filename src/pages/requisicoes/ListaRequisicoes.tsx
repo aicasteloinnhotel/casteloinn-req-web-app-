@@ -6,36 +6,20 @@ import { dataInputParaLocal } from "@/lib/utils";
 import { lerFiltros, salvarFiltros } from "@/lib/filtrosRequisicoes";
 import { ORDEM_PADRAO, ORDENS, ehOrdem, ordenarEmGrupos, type OrdemRequisicoes } from "@/lib/ordemRequisicoes";
 import {
-  ABA_PADRAO, abaDoAtalho, abasPara, casaComBusca, ehAba, estaNaAba, numeroDaBusca, type AbaRequisicoes,
+  ABA_PADRAO, abaDoAtalho, abasPara, casaComBusca, ehAba, estaNaAba, naSituacao, numeroDaBusca, situacaoDoAtalho, situacoesPara,
+  type AbaRequisicoes, type Situacao,
 } from "@/lib/abasRequisicoes";
-import { ABA_ATIVA, ABA_FILA, ABA_INATIVA, ABAS_FILA, BOTAO_ICONE, BOTAO_ICONE_LIGADO, BOTAO_PRIMARIO, CAMPO, TITULO } from "@/lib/estilos";
+import { ABA_ATIVA, ABA_FILA, ABA_INATIVA, ABAS_FILA, BOTAO_ICONE, BOTAO_PRIMARIO, BOTAO_SECUNDARIO, CAMPO, SELETOR, TITULO } from "@/lib/estilos";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Plus, RefreshCcw, Filter, FilterX, X, ArrowLeft, ArrowUpDown, Check, Search } from "lucide-react";
+import { Plus, RefreshCcw, SlidersHorizontal, X, ArrowLeft, Search } from "lucide-react";
 import { hasSupabaseKeys } from "@/lib/supabase";
 import { useRequisicoesSync } from "@/hooks/useRequisicoesSync";
 import { RequisicaoCard, CabecalhoDaTabela } from "@/components/RequisicaoCard";
-import { Input } from "@/components/ui/input";
-import { BarraDeTipo } from "@/components/TipoRequisicao";
 import { useEspeciais } from "@/hooks/useEspeciais";
-import { agruparPorEvento, dadosDoTipo, ehEspecial, ehTipo, especialDa, mediaDeCarne, tipoDa, type TipoRequisicao } from "@/lib/especiais";
+import { agruparPorEvento, dadosDoTipo, ehEspecial, ehTipo, especialDa, mediaDeCarne, TIPOS, tipoDa, type TipoRequisicao } from "@/lib/especiais";
 import { contemTexto } from "@/lib/utils";
 
-// Refinos do funil: valem dentro da aba (ou da busca).
-type FiltroStatus = "TODAS" | "PENDENTE" | "SEPARANDO" | "FINALIZADA" | "CANCELADA" | "AGUARDANDO" | "RUPTURAS";
-const STATUS_VALIDOS: FiltroStatus[] = ["TODAS", "PENDENTE", "SEPARANDO", "FINALIZADA", "CANCELADA", "AGUARDANDO", "RUPTURAS"];
-const OPCOES_DE_STATUS: { label: string; value: FiltroStatus }[] = [
-  { label: "Todos", value: "TODAS" },
-  { label: "Pendentes", value: "PENDENTE" },
-  { label: "Separando", value: "SEPARANDO" },
-  { label: "Aguardando", value: "AGUARDANDO" },
-  { label: "Finalizadas", value: "FINALIZADA" },
-  { label: "Rupturas", value: "RUPTURAS" },
-  { label: "Canceladas", value: "CANCELADA" },
-];
-type FiltroLancamento = "TODOS" | "A_LANCAR" | "LANCADAS";
-
-const ROTULO_DO_CAMPO ="text-[10px] font-bold text-slate-700 uppercase tracking-wider mb-1 block";
+const ROTULO_DO_CAMPO = "mb-1 block text-xs font-semibold text-slate-600";
 
 export default function ListaRequisicoes() {
   const { user } = useAuth();
@@ -54,8 +38,8 @@ export default function ListaRequisicoes() {
     atualizarManualmente,
   } = useRequisicoesSync(user?.perfil === "SOLICITANTE" ? user.id : undefined);
 
-  // O tipo vem antes da situação, na mesma barra da criação. Só para o
-  // almoxarifado, que é quem cria churrasco, jantar e evento. null = todas.
+  // Tipo: só para o almoxarifado, que é quem cria churrasco, jantar e evento.
+  // null = todos.
   const especiais = useEspeciais(ehAlmoxarifado, lastUpdated);
   const [tipo, setTipo] = useState<TipoRequisicao | null>(() => {
     if (!ehAlmoxarifado || searchParams.has("filter") || searchParams.has("lancamento")) return null;
@@ -81,25 +65,17 @@ export default function ListaRequisicoes() {
   const buscaAdiada = useDeferredValue(busca.trim());
   const numeroBuscado = numeroDaBusca(buscaAdiada);
 
-  // Refinos do funil.
-  const [filtroStatus, setFiltroStatus] = useState<FiltroStatus>(() =>
-    STATUS_VALIDOS.includes(salvos.status as FiltroStatus) ? (salvos.status as FiltroStatus) : "TODAS"
-  );
-  const [filtroLancamento, setFiltroLancamento] = useState<FiltroLancamento>(() =>
-    ehAlmoxarifado && (salvos.lancamento === "A_LANCAR" || salvos.lancamento === "LANCADAS")
-      ? salvos.lancamento
-      : "TODOS"
-  );
+  // Filtros. A situação só separa o que já acabou: as abas cuidam do resto.
+  const situacoes = situacoesPara(ehAlmoxarifado);
+  const [situacao, setSituacao] = useState<Situacao>(() => {
+    if (searchParams.has("filter")) return situacaoDoAtalho(searchParams.get("filter"));
+    const guardada = situacoes.find((s) => s.valor === salvos.situacao)?.valor;
+    return guardada && !searchParams.has("lancamento") ? guardada : "TODAS";
+  });
   const [advDateStart, setAdvDateStart] = useState(salvos.dataInicial || "");
   const [advDateEnd, setAdvDateEnd] = useState(salvos.dataFinal || "");
-  // Painel aberto se ficou aberto, ou se há filtro nele: filtro escondido
-  // aplicado confunde ("cadê as requisições?").
-  const [showAdvanced, setShowAdvanced] = useState(
-    !!salvos.painelAberto ||
-      !!(salvos.dataInicial || salvos.dataFinal) ||
-      (!!salvos.status && salvos.status !== "TODAS") ||
-      (!!salvos.lancamento && salvos.lancamento !== "TODOS")
-  );
+  // Sempre começa fechado: o que está ligado aparece em etiquetas acima da lista.
+  const [painelAberto, setPainelAberto] = useState(false);
 
   // Ordem da lista: só o almoxarifado escolhe (o solicitante vê só as dele,
   // e setor/solicitante não fazem sentido para ele). Guardada como os filtros.
@@ -107,21 +83,20 @@ export default function ListaRequisicoes() {
     ehAlmoxarifado && ehOrdem(salvos.ordem) ? salvos.ordem : ORDEM_PADRAO
   );
   const ordemLigada = ordem !== ORDEM_PADRAO;
-  const rotuloDaOrdem = ORDENS.find((o) => o.valor === ordem)?.rotulo || "";
+  // Churrasco, jantar e evento já vêm pela data do evento.
+  const rotuloDaOrdem = (o: (typeof ORDENS)[number]) => (especial && o.valor === ORDEM_PADRAO ? "Pela data do evento" : o.rotulo);
 
   useEffect(() => {
     salvarFiltros(user?.id, {
       aba,
       busca,
-      status: filtroStatus,
-      lancamento: filtroLancamento,
+      situacao,
       dataInicial: advDateStart,
       dataFinal: advDateEnd,
-      painelAberto: showAdvanced,
       ordem,
       tipo: tipo ?? "",
     });
-  }, [user?.id, aba, busca, filtroStatus, filtroLancamento, advDateStart, advDateEnd, showAdvanced, ordem, tipo]);
+  }, [user?.id, aba, busca, situacao, advDateStart, advDateEnd, ordem, tipo]);
 
   // O atalho do painel já virou aba guardada: tira da URL, senão um F5
   // depois de trocar de aba voltaria para a do atalho.
@@ -130,8 +105,8 @@ export default function ListaRequisicoes() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Tudo o que vale antes da aba e da busca: dono (solicitante) e o funil.
-  const filtradas = useMemo(() => {
+  // Tudo o que vale antes da aba e da busca: dono (solicitante) e os filtros.
+  const semSituacao = useMemo(() => {
     let result = reqs;
 
     // Filtrar estritamente pelo ID do usuário autenticado se for SOLICITANTE
@@ -139,18 +114,7 @@ export default function ListaRequisicoes() {
       result = result.filter(r => r.usuario_id === user.id);
     }
 
-    if (filtroStatus === "PENDENTE") result = result.filter(r => r.status === "PENDENTE");
-    if (filtroStatus === "AGUARDANDO") result = result.filter(r => r.status === "AGUARDANDO");
-    if (filtroStatus === "SEPARANDO") result = result.filter(r => r.status === "SEPARANDO");
-    if (filtroStatus === "FINALIZADA") result = result.filter(r => ["FINALIZADA", "RUPTURA_PARCIAL", "RUPTURA_TOTAL"].includes(r.status));
-    if (filtroStatus === "RUPTURAS") result = result.filter(r => ["RUPTURA_PARCIAL", "RUPTURA_TOTAL"].includes(r.status));
-    if (filtroStatus === "CANCELADA") result = result.filter(r => r.status === "CANCELADA");
-
-    if (filtroLancamento === "LANCADAS") {
-      result = result.filter(r => r.lancado === true);
-    } else if (filtroLancamento === "A_LANCAR") {
-      result = result.filter(r => estaNaAba(r, "A_LANCAR"));
-    }
+    if (tipo) result = result.filter((r) => tipoDa(r, especiais) === tipo);
 
     // As datas do filtro são lidas como data local (ver dataInputParaLocal):
     // usar new Date("2026-09-22") direto jogava o corte para o dia anterior.
@@ -165,32 +129,32 @@ export default function ListaRequisicoes() {
       result = result.filter(r => new Date(r.created_at).getTime() <= end);
     }
     return result;
-  }, [reqs, user?.perfil, user?.id, filtroStatus, filtroLancamento, advDateStart, advDateEnd]);
+  }, [reqs, user?.perfil, user?.id, tipo, especiais, advDateStart, advDateEnd]);
 
-  // As abas de situação contam só o tipo escolhido.
-  const doTipo = useMemo(
-    () => (tipo ? filtradas.filter((r) => tipoDa(r, especiais) === tipo) : filtradas),
-    [filtradas, tipo, especiais],
+  const filtradas = useMemo(
+    () => (situacao === "TODAS" ? semSituacao : semSituacao.filter((r) => naSituacao(r, situacao))),
+    [semSituacao, situacao],
   );
 
+  // Sem a situação: tocar numa aba tira esse filtro, e o número tem de bater.
   const contagem = useMemo(() => {
     const n: Partial<Record<AbaRequisicoes, number>> = {};
-    for (const a of abas) if (a.conta) n[a.aba] = doTipo.filter((r) => estaNaAba(r, a.aba)).length;
+    for (const a of abas) if (a.conta) n[a.aba] = semSituacao.filter((r) => estaNaAba(r, a.aba)).length;
     return n;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doTipo, ehAlmoxarifado]);
+  }, [semSituacao, ehAlmoxarifado]);
 
   // Com busca, procura em todas as abas (como no e-mail): achar a #72 não
   // pode depender de saber em que aba ela está.
   const requisicoes = useMemo(
     () => buscaAdiada
       ? filtradas.filter((r) => casaComBusca(r, buscaAdiada) || contemTexto(especialDa(r, especiais)?.nome, buscaAdiada))
-      : doTipo.filter((r) => estaNaAba(r, aba)),
-    [filtradas, doTipo, aba, buscaAdiada, especiais]
+      : filtradas.filter((r) => estaNaAba(r, aba)),
+    [filtradas, aba, buscaAdiada, especiais]
   );
 
   // Churrasco, jantar e evento vão pela data DELES: os próximos em cima. Quem
-  // escolher outra ordem no botão continua mandando.
+  // escolher outra ordem nos filtros continua mandando.
   const hoje = format(new Date(), "yyyy-MM-dd");
   const grupos = useMemo(
     () => (especial && !buscaAdiada && ordem === ORDEM_PADRAO ? agruparPorEvento(requisicoes, especiais, hoje) : ordenarEmGrupos(requisicoes, ordem)),
@@ -198,17 +162,11 @@ export default function ListaRequisicoes() {
   );
   const media = useMemo(() => (tipo === "CHURRASCO" ? mediaDeCarne(reqs, especiais) : null), [tipo, reqs, especiais]);
 
-  const filtrosAtivos =
-    filtroStatus !== "TODAS" || filtroLancamento !== "TODOS" || !!advDateStart || !!advDateEnd;
-
-  const limparTodosOsFiltros = () => {
-    setFiltroStatus("TODAS");
-    setFiltroLancamento("TODOS");
-    setAdvDateStart("");
-    setAdvDateEnd("");
-  };
+  const filtrosAtivos = !!tipo || situacao !== "TODAS" || !!advDateStart || !!advDateEnd;
 
   const trocarAba = (nova: AbaRequisicoes) => {
+    // "Canceladas" dentro de "A fazer" seria sempre vazio.
+    if (nova !== "TODAS") setSituacao("TODAS");
     setAba(nova);
     setBusca("");
   };
@@ -216,9 +174,23 @@ export default function ListaRequisicoes() {
   // Procurar um churrasco é querer achar o evento, feito ou por fazer: abre
   // com todos. Saindo dos especiais, volta para a fila do dia.
   const trocarTipo = (novo: TipoRequisicao | null) => {
-    if (ehEspecial(novo) !== especial) setAba(ehEspecial(novo) ? "TODAS" : ABA_PADRAO);
+    if (ehEspecial(novo)) setAba("TODAS");
+    else if (especial && situacao === "TODAS") setAba(ABA_PADRAO);
     setTipo(novo);
-    setBusca("");
+  };
+
+  const trocarSituacao = (nova: Situacao) => {
+    setSituacao(nova);
+    if (nova !== "TODAS") setAba("TODAS");
+  };
+
+  const limparTudo = () => {
+    setTipo(null);
+    if (especial) setAba(ABA_PADRAO);
+    setSituacao("TODAS");
+    setAdvDateStart("");
+    setAdvDateEnd("");
+    setOrdem(ORDEM_PADRAO);
   };
 
   // Vendo churrascos, "Nova" já abre na ficha do churrasco.
@@ -231,22 +203,13 @@ export default function ListaRequisicoes() {
     return d ? format(d, "dd/MM/yy") : valor;
   };
   const filtrosLigados: { chave: string; rotulo: string; limpar: () => void }[] = [];
-  if (filtroStatus !== "TODAS") {
-    filtrosLigados.push({
-      chave: "status",
-      rotulo: OPCOES_DE_STATUS.find((o) => o.value === filtroStatus)?.label || filtroStatus,
-      limpar: () => setFiltroStatus("TODAS"),
-    });
-  }
-  if (filtroLancamento !== "TODOS") {
-    filtrosLigados.push({
-      chave: "lancamento",
-      rotulo: filtroLancamento === "A_LANCAR" ? "A lançar" : "Lançadas",
-      limpar: () => setFiltroLancamento("TODOS"),
-    });
+  if (tipo) filtrosLigados.push({ chave: "tipo", rotulo: dadosDoTipo(tipo).rotulo, limpar: () => trocarTipo(null) });
+  if (situacao !== "TODAS") {
+    filtrosLigados.push({ chave: "situacao", rotulo: situacoes.find((s) => s.valor === situacao)!.rotulo, limpar: () => setSituacao("TODAS") });
   }
   if (advDateStart) filtrosLigados.push({ chave: "de", rotulo: `De ${dataCurta(advDateStart)}`, limpar: () => setAdvDateStart("") });
   if (advDateEnd) filtrosLigados.push({ chave: "ate", rotulo: `Até ${dataCurta(advDateEnd)}`, limpar: () => setAdvDateEnd("") });
+  if (ordemLigada) filtrosLigados.push({ chave: "ordem", rotulo: ORDENS.find((o) => o.valor === ordem)!.rotulo, limpar: () => setOrdem(ORDEM_PADRAO) });
 
   const rotuloDaAba = abas.find((a) => a.aba === aba)?.rotulo || "";
   const textoDaBusca = numeroBuscado ? `#${numeroBuscado}` : `“${buscaAdiada}”`;
@@ -296,11 +259,7 @@ export default function ListaRequisicoes() {
         </div>
       )}
 
-      {ehAlmoxarifado && <BarraDeTipo tipo={buscaAdiada ? null : tipo} aoEscolher={trocarTipo} comTodos />}
-
-      {/* Abas da fila de trabalho, no mesmo estilo das abas do resto do app.
-          No celular viram duas linhas: rolar de lado escondia as últimas (foi
-          por isso que as antigas pílulas de status saíram). */}
+      {/* A única escolha à vista: em que pé está. O resto fica em Filtros. */}
       <div
         role="tablist"
         aria-label="Requisições por situação"
@@ -315,7 +274,7 @@ export default function ListaRequisicoes() {
               role="tab"
               aria-selected={ativa}
               onClick={() => trocarAba(a.aba)}
-              className={`${ABA_FILA} ${ativa ? ABA_ATIVA : ABA_INATIVA}`}
+              className={`${ABA_FILA} max-sm:!gap-1 max-sm:!px-1 ${ativa ? ABA_ATIVA : ABA_INATIVA}`}
             >
               <span>{a.rotulo}</span>
               {a.conta && (
@@ -328,7 +287,7 @@ export default function ListaRequisicoes() {
         })}
       </div>
 
-      {/* Busca única + funil (período e refinos) + ordenar. */}
+      {/* Busca + um botão só para tipo, situação, período e ordem. */}
       <div className="flex items-center gap-2">
         <div className="relative flex-1 min-w-0">
           <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -344,140 +303,88 @@ export default function ListaRequisicoes() {
 
         <Button
           variant="outline"
-          onClick={() => setShowAdvanced(!showAdvanced)}
-          title="Filtrar por período e status"
-          aria-label="Filtros"
-          className={showAdvanced || filtrosAtivos ? BOTAO_ICONE_LIGADO : BOTAO_ICONE}
+          onClick={() => setPainelAberto(!painelAberto)}
+          aria-expanded={painelAberto}
+          aria-controls="painel-filtros"
+          className={`${BOTAO_SECUNDARIO} shrink-0 ${painelAberto ? "!bg-teal-50 !text-teal-700 !border-teal-200" : ""}`}
         >
-          <Filter className="w-4 h-4" />
+          <SlidersHorizontal className="w-4 h-4 mr-1.5" /> Filtros
         </Button>
-
-        {/* Ordenar: não esconde nada, só muda a ordem (e agrupa). */}
-        {ehAlmoxarifado && (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="outline"
-                  title={`Ordenar: ${rotuloDaOrdem.toLowerCase()}`}
-                  aria-label="Ordenar a lista"
-                  className={ordemLigada ? BOTAO_ICONE_LIGADO : BOTAO_ICONE}
-                />
-              }
-            >
-              <ArrowUpDown className="w-4 h-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg">
-              <p className="px-2 pt-1 pb-1.5 text-[10px] font-black text-slate-500 uppercase tracking-wider">Ordenar</p>
-              {ORDENS.map((o) => (
-                <DropdownMenuItem
-                  key={o.valor}
-                  onClick={() => setOrdem(o.valor)}
-                  className={`cursor-pointer rounded-lg py-2 text-sm flex items-center gap-2 ${
-                    o.valor === ordem ? "font-bold text-teal-800" : "font-medium text-slate-700"
-                  }`}
-                >
-                  <Check className={`h-4 w-4 shrink-0 ${o.valor === ordem ? "text-teal-600" : "invisible"}`} />
-                  {o.rotulo}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
       </div>
 
-      <div className="flex flex-col gap-3">
-        {/* Funil: o período e os refinos de status e lançamento. Valem dentro
-            da aba e também na busca. */}
-        {showAdvanced && (
-          <div className={`bg-white rounded-xl border border-slate-200 shadow-lg shadow-slate-200/50 p-4 grid grid-cols-2 gap-4 ${
-            ehAlmoxarifado ? "lg:grid-cols-4" : "lg:grid-cols-3"
-          }`}>
-            <div>
-              <label htmlFor="filtro-status" className={ROTULO_DO_CAMPO}>Status</label>
-              <select
-                id="filtro-status"
-                value={filtroStatus}
-                onChange={(e) => setFiltroStatus(e.target.value as FiltroStatus)}
-                className="h-9 w-full rounded-md border border-input bg-transparent px-2.5 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
-              >
-                {OPCOES_DE_STATUS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </div>
+      <div className="flex flex-col gap-3 empty:hidden">
+        {painelAberto && (
+          <div
+            id="painel-filtros"
+            className={`grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm ${ehAlmoxarifado ? "lg:grid-cols-5" : "lg:grid-cols-3"}`}
+          >
             {ehAlmoxarifado && (
-              <div>
-                <label htmlFor="filtro-lancamento" className={ROTULO_DO_CAMPO}>Lançamento no TOTVS</label>
+              <div className="min-w-0">
+                <label htmlFor="filtro-tipo" className={ROTULO_DO_CAMPO}>Tipo</label>
                 <select
-                  id="filtro-lancamento"
-                  value={filtroLancamento}
-                  onChange={(e) => setFiltroLancamento(e.target.value as FiltroLancamento)}
-                  className="h-9 w-full rounded-md border border-input bg-transparent px-2.5 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  id="filtro-tipo"
+                  value={tipo ?? ""}
+                  onChange={(e) => trocarTipo(ehTipo(e.target.value) ? e.target.value : null)}
+                  className={`${SELETOR} w-full`}
                 >
-                  <option value="TODOS">Todas</option>
-                  <option value="A_LANCAR">A lançar</option>
-                  <option value="LANCADAS">Lançadas</option>
+                  <option value="">Todos</option>
+                  {TIPOS.map((t) => <option key={t.tipo} value={t.tipo}>{t.rotulo}</option>)}
                 </select>
               </div>
             )}
-            <div>
-              <label className={ROTULO_DO_CAMPO}>Data Inicial</label>
-              <Input
-                type="date"
-                className="h-9 text-sm"
-                value={advDateStart}
-                onChange={e => setAdvDateStart(e.target.value)}
-              />
+            <div className={`min-w-0 ${ehAlmoxarifado ? "" : "col-span-2 lg:col-span-1"}`}>
+              <label htmlFor="filtro-situacao" className={ROTULO_DO_CAMPO}>Situação</label>
+              <select
+                id="filtro-situacao"
+                value={situacao}
+                onChange={(e) => trocarSituacao(e.target.value as Situacao)}
+                className={`${SELETOR} w-full`}
+              >
+                {situacoes.map((s) => <option key={s.valor} value={s.valor}>{s.rotulo}</option>)}
+              </select>
             </div>
-            <div>
-              <label className={ROTULO_DO_CAMPO}>Data Final</label>
-              <Input
-                type="date"
-                className="h-9 text-sm"
-                value={advDateEnd}
-                onChange={e => setAdvDateEnd(e.target.value)}
-              />
+            <div className="min-w-0">
+              <label htmlFor="filtro-de" className={ROTULO_DO_CAMPO}>Pedidas de</label>
+              <input id="filtro-de" type="date" value={advDateStart} onChange={(e) => setAdvDateStart(e.target.value)} className={`${SELETOR} w-full`} />
             </div>
+            <div className="min-w-0">
+              <label htmlFor="filtro-ate" className={ROTULO_DO_CAMPO}>Até</label>
+              <input id="filtro-ate" type="date" value={advDateEnd} onChange={(e) => setAdvDateEnd(e.target.value)} className={`${SELETOR} w-full`} />
+            </div>
+            {ehAlmoxarifado && (
+              <div className="col-span-2 min-w-0 lg:col-span-1">
+                <label htmlFor="filtro-ordem" className={ROTULO_DO_CAMPO}>Ordem</label>
+                <select
+                  id="filtro-ordem"
+                  value={ordem}
+                  onChange={(e) => setOrdem(e.target.value as OrdemRequisicoes)}
+                  className={`${SELETOR} w-full`}
+                >
+                  {ORDENS.map((o) => <option key={o.valor} value={o.valor}>{rotuloDaOrdem(o)}</option>)}
+                </select>
+              </div>
+            )}
           </div>
         )}
 
-        {/* Filtros ligados, cada um com o seu X, e o "Limpar filtros" que
-            zera tudo de uma vez. A ordem fora da padrão também ganha etiqueta
-            (outra cor: não é filtro, não esconde nada), e o "Limpar filtros"
-            não mexe nela. */}
-        {(filtrosLigados.length > 0 || ordemLigada) && (
+        {/* O que está ligado, cada um com o seu X. */}
+        {filtrosLigados.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            {ordemLigada && (
-              <button
-                type="button"
-                onClick={() => setOrdem(ORDEM_PADRAO)}
-                title="Voltar para mais recentes primeiro"
-                className="inline-flex max-w-full items-center gap-1 h-7 pl-2 pr-1.5 rounded-full border border-slate-200 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 transition-colors"
-              >
-                <ArrowUpDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                <span className="truncate">{rotuloDaOrdem}</span>
-                <X className="h-3.5 w-3.5 shrink-0 opacity-70" />
-              </button>
-            )}
-            {filtrosLigados.length > 0 && <span className="text-xs font-semibold text-slate-500">Filtros:</span>}
             {filtrosLigados.map((f) => (
               <button
                 key={f.chave}
                 type="button"
                 onClick={f.limpar}
-                title="Tirar este filtro"
-                className="inline-flex max-w-full items-center gap-1 h-7 pl-2.5 pr-1.5 rounded-full border border-teal-200 bg-teal-50 text-xs font-semibold text-teal-800 hover:bg-teal-100 transition-colors"
+                aria-label={`Tirar o filtro ${f.rotulo}`}
+                className="inline-flex h-9 max-w-full items-center gap-1 rounded-full border border-teal-200 bg-teal-50 pl-3 pr-2 text-xs font-semibold text-teal-800 transition-colors hover:bg-teal-100"
               >
                 <span className="truncate">{f.rotulo}</span>
                 <X className="h-3.5 w-3.5 shrink-0 opacity-70" />
               </button>
             ))}
-            {filtrosLigados.length > 0 && (
-              <button
-                type="button"
-                onClick={limparTodosOsFiltros}
-                className="ml-auto inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-700 shadow-sm hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition-colors"
-              >
-                <FilterX className="h-4 w-4" /> Limpar filtros
+            {filtrosLigados.length > 1 && (
+              <button type="button" onClick={limparTudo} className="h-9 px-2 text-xs font-bold text-slate-600 hover:text-slate-900">
+                Limpar
               </button>
             )}
           </div>
@@ -511,10 +418,8 @@ export default function ListaRequisicoes() {
             {buscaAdiada
               ? `Nenhuma requisição com ${textoDaBusca}${filtrosAtivos ? " nos filtros atuais" : ""}.`
               : filtrosAtivos
-                ? `Nada em “${rotuloDaAba}” com os filtros atuais.`
-                : especial
-                  ? (aba === "TODAS" ? `Nenhum ${dadosDoTipo(tipo).rotulo.toLowerCase()} ainda.` : `Nenhum ${dadosDoTipo(tipo).rotulo.toLowerCase()} em “${rotuloDaAba}”.`)
-                  : aba === "A_FAZER"
+                ? (aba === "TODAS" ? "Nada com esses filtros." : `Nada em “${rotuloDaAba}” com esses filtros.`)
+                : aba === "A_FAZER"
                   ? (ehAlmoxarifado ? "Nada a fazer agora." : "Nenhuma requisição em aberto.")
                   : aba === "TODAS"
                     ? "Nenhuma requisição ainda."
@@ -523,10 +428,10 @@ export default function ListaRequisicoes() {
           {filtrosAtivos ? (
             <Button
               variant="outline"
-              onClick={limparTodosOsFiltros}
+              onClick={limparTudo}
               className="border-teal-600 text-teal-700 hover:bg-teal-50 font-bold"
             >
-              <FilterX className="h-4 w-4 mr-2" /> Limpar filtros
+              Limpar filtros
             </Button>
           ) : !buscaAdiada && aba !== "TODAS" ? (
             <Button

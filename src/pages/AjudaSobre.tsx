@@ -304,11 +304,10 @@ export default function AjudaSobre() {
               </Passos>
               <p>
                 A lista abre em <strong>Em aberto</strong> (no almoxarifado, <strong>A fazer</strong>);
-                as outras abas mostram as que aguardam, as concluídas e todas. Procurando uma
-                requisição? Digite na <strong>busca</strong> o número, um item, o setor ou o nome de
-                quem pediu: ela procura em todas as abas. No funil (<strong>filtros</strong>) ficam o
-                período e o status; os filtros ligados aparecem acima da lista, e{" "}
-                <strong>Limpar filtros</strong> tira todos de uma vez. O botão de seta circular
+                as outras abas mostram as que aguardam material e todas. Procurando uma requisição?
+                Digite na <strong>busca</strong> o número, um item, o setor ou o nome de quem pediu: ela
+                procura em todas as abas. Em <strong>Filtros</strong> ficam a situação (entregues,
+                canceladas) e o período; o que estiver ligado aparece acima da lista, com um X para tirar. O botão de seta circular
                 atualiza a lista na hora.
               </p>
               <p>O significado de cada cor está em “O que significa cada status”, mais abaixo.</p>
@@ -496,10 +495,9 @@ export default function AjudaSobre() {
                     <strong>Desfazer lançamento</strong>.
                   </p>
                   <p>
-                    Para lançar setor por setor, use o botão de <strong>ordenar</strong> (setas para
-                    cima e para baixo, ao lado do funil): <strong>Por setor</strong> agrupa a lista
-                    com um título por setor. Ordenar não esconde nada, só muda a ordem, e vale junto
-                    com os filtros. Também ordena por status, por solicitante e por data.
+                    Para lançar setor por setor, toque em <strong>Filtros</strong> e, em{" "}
+                    <strong>Ordem</strong>, escolha <strong>Por setor</strong>: a lista fica agrupada, com um
+                    título por setor.
                   </p>
                 </Topico>
 
@@ -540,7 +538,7 @@ export default function AjudaSobre() {
                     </li>
                   </Passos>
                   <p>
-                    Em <strong>Requisições</strong>, toque em <strong>Churrasco</strong>, no alto: aparecem só eles, pela data do evento, com a média real de carne por PAX (o que saiu menos o que voltou). Material
+                    Em <strong>Requisições</strong>, toque em <strong>Filtros</strong> e escolha o tipo <strong>Churrasco</strong>: aparecem só eles, pela data do evento, com a média real de carne por PAX (o que saiu menos o que voltou). Material
                     que não aparece na busca precisa ser cadastrado antes em Controle de Itens.
                   </p>
                 </Topico>
@@ -576,11 +574,12 @@ export default function AjudaSobre() {
 
                 <Topico icone={<Tv />} titulo="Modo TV">
                   <p>
-                    No Painel, toque no ícone de <strong>TV</strong>, arraste a janela para a TV e toque em{" "}
-                    <strong>Tela cheia</strong> (Esc sai). À esquerda, as requisições que chegaram para separar.
-                    No meio, a que está sendo separada, com os itens riscados conforme são marcados no celular.
-                    À direita, os setores que pedem hoje, pelos dias marcados em Usuários (riscado = já pediu),
-                    e o que foi entregue. Não aparece nome de pessoa.
+                    No Painel, toque no ícone de <strong>TV</strong>, arraste a janela para a TV e toque no
+                    ícone de tela cheia, ao lado da hora (ele some com o mouse parado; mexa o mouse para voltar).
+                    À esquerda, as requisições que chegaram para separar. No meio, a que está sendo separada,
+                    com os itens riscados conforme são marcados no celular. À direita, os setores que pedem
+                    hoje, pelos dias marcados em Usuários, com <strong>Pediu</strong> ou{" "}
+                    <strong>Entregue</strong> na frente. Sem nada na frente, ainda não pediu.
                   </p>
                 </Topico>
 

@@ -11,7 +11,7 @@ const CONFERIR_A_CADA = 60_000;
 const CONFERIR_SEPARANDO = 10_000;
 
 /**
- * Dados da TV: o que está em aberto, o que andou hoje e os setores do dia. Se
+ * Dados da TV: o que está em aberto, o que foi pedido hoje e os setores do dia. Se
  * a internet cair, o quadro que estava na tela fica, e `atualizadoEm` diz de
  * quando ele é.
  */

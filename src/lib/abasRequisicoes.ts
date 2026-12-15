@@ -2,20 +2,20 @@
  * Abas da lista de requisições e a busca única.
  *
  * As abas são a fila de trabalho: a tela abre no que precisa ser feito agora,
- * e o que já acabou sai do caminho (fica em Concluídas e em Todas). Só lógica
- * aqui, para poder testar.
+ * e o que já acabou sai do caminho (fica em Todas). Só lógica aqui, para poder
+ * testar.
  */
 
 import { contemTexto, formatItemName, precisaLancar } from "@/lib/utils";
 
-export type AbaRequisicoes = "A_FAZER" | "AGUARDANDO" | "A_LANCAR" | "CONCLUIDAS" | "TODAS";
+export type AbaRequisicoes = "A_FAZER" | "AGUARDANDO" | "A_LANCAR" | "TODAS";
 
 export const ABA_PADRAO: AbaRequisicoes = "A_FAZER";
 
 export interface OpcaoDeAba {
   aba: AbaRequisicoes;
   rotulo: string;
-  /** Mostra quantas há. Concluídas e Todas crescem sem parar: o número só pesaria. */
+  /** Mostra quantas há. Todas cresce sem parar: o número só pesaria. */
   conta: boolean;
 }
 
@@ -25,13 +25,12 @@ export function abasPara(ehAlmoxarifado: boolean): OpcaoDeAba[] {
     { aba: "A_FAZER", rotulo: ehAlmoxarifado ? "A fazer" : "Em aberto", conta: true },
     { aba: "AGUARDANDO", rotulo: "Aguardando", conta: true },
     ...(ehAlmoxarifado ? [{ aba: "A_LANCAR" as const, rotulo: "A lançar", conta: true }] : []),
-    { aba: "CONCLUIDAS", rotulo: "Concluídas", conta: false },
     { aba: "TODAS", rotulo: "Todas", conta: false },
   ];
 }
 
 export const ehAba = (v: unknown): v is AbaRequisicoes =>
-  v === "A_FAZER" || v === "AGUARDANDO" || v === "A_LANCAR" || v === "CONCLUIDAS" || v === "TODAS";
+  v === "A_FAZER" || v === "AGUARDANDO" || v === "A_LANCAR" || v === "TODAS";
 
 interface RequisicaoDaLista {
   status: string;
@@ -47,7 +46,6 @@ export function estaNaAba(r: RequisicaoDaLista, aba: AbaRequisicoes): boolean {
     case "A_FAZER": return r.status === "PENDENTE" || r.status === "SEPARANDO";
     case "AGUARDANDO": return r.status === "AGUARDANDO";
     case "A_LANCAR": return !r.lancado && precisaLancar(r.status);
-    case "CONCLUIDAS": return ["FINALIZADA", "RUPTURA_PARCIAL", "RUPTURA_TOTAL", "CANCELADA"].includes(r.status);
     default: return true;
   }
 }
@@ -58,9 +56,40 @@ export function abaDoAtalho(filter: string | null, lancamento: string | null): A
   switch ((filter || "").toUpperCase()) {
     case "PENDENTE": case "SEPARANDO": return "A_FAZER";
     case "AGUARDANDO": return "AGUARDANDO";
-    case "FINALIZADA": case "RUPTURAS": case "CANCELADA": return "CONCLUIDAS";
-    case "TODAS": return "TODAS";
+    case "FINALIZADA": case "RUPTURAS": case "CANCELADA": case "TODAS": return "TODAS";
     default: return null;
+  }
+}
+
+/** O que já acabou, para achar dentro de "Todas" (filtro). */
+export type Situacao = "TODAS" | "ENTREGUES" | "RUPTURAS" | "CANCELADAS" | "LANCADAS";
+
+/** Só o que as abas não separam: nenhuma opção repete uma aba. */
+export const situacoesPara = (ehAlmoxarifado: boolean): { valor: Situacao; rotulo: string }[] => [
+  { valor: "TODAS", rotulo: "Todas" },
+  { valor: "ENTREGUES", rotulo: "Entregues" },
+  { valor: "RUPTURAS", rotulo: "Com ruptura" },
+  { valor: "CANCELADAS", rotulo: "Canceladas" },
+  ...(ehAlmoxarifado ? [{ valor: "LANCADAS" as const, rotulo: "Lançadas no TOTVS" }] : []),
+];
+
+export function naSituacao(r: RequisicaoDaLista, s: Situacao): boolean {
+  switch (s) {
+    case "ENTREGUES": return r.status === "FINALIZADA" || r.status === "RUPTURA_PARCIAL";
+    case "RUPTURAS": return r.status === "RUPTURA_PARCIAL" || r.status === "RUPTURA_TOTAL";
+    case "CANCELADAS": return r.status === "CANCELADA";
+    case "LANCADAS": return r.lancado === true;
+    default: return true;
+  }
+}
+
+/** Atalho do painel que abre "Todas" já filtrada (?filter=finalizada). */
+export function situacaoDoAtalho(filter: string | null): Situacao {
+  switch ((filter || "").toUpperCase()) {
+    case "FINALIZADA": return "ENTREGUES";
+    case "RUPTURAS": return "RUPTURAS";
+    case "CANCELADA": return "CANCELADAS";
+    default: return "TODAS";
   }
 }
 

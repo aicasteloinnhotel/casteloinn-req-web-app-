@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { format, parseISO } from "date-fns";
-import { ptBR } from "date-fns/locale";
-import { Check } from "lucide-react";
+import { format } from "date-fns";
+import { Check, Maximize, Minimize } from "lucide-react";
 import { useTv } from "@/hooks/useTv";
-import { aindaVai, dadosDoTipo, especialDa, resumoDoEvento, type Especial, type MapaDeEspeciais } from "@/lib/especiais";
+import { dadosDoTipo, especialDa, type Especial } from "@/lib/especiais";
 import {
-  CABEM, COLUNAS, cabemEntregues, colunasDeSetor, fimDosSetores, haQuanto, inicioDoDia, lugarEntregue, linhasDoEspelho, lugarNaFila,
-  lugarSeparando, marcado, montarQuadro, setoresDoDia, type Lugar, type SetorDoDia,
+  CABEM, COLUNAS, haQuanto, linhasDoEspelho, lugarNaFila, lugarSeparando, marcado, montarQuadro, setoresDoDia,
+  type Lugar, type SetorDoDia,
 } from "@/lib/tv";
 import { formatItemName, unidadeDoItem } from "@/lib/utils";
 import { avaliarSeparacao, formatarQtd, unidadeEntregue } from "@/lib/unidades";
@@ -15,12 +14,12 @@ import type { Requisicao } from "@/types";
 /** Quanto tempo o "Novo pedido" ocupa a tela. */
 const AVISO_MS = 6000;
 
-type Etapa = "FILA" | "SEPARANDO" | "ENTREGUE";
+type Etapa = "FILA" | "SEPARANDO";
 
 /**
- * TV do almoxarifado: segunda tela, vista de longe e sem ninguém tocar. Conta o
- * dia pela requisição: chegou → está sendo separada (espelho do celular de quem
- * separa) → foi entregue; e quais setores ainda vão pedir hoje. Todo tamanho é
+ * TV do almoxarifado: segunda tela, vista de longe e sem ninguém tocar. Mostra o
+ * que chegou, o que está sendo separado (espelho do celular de quem separa) e os
+ * setores que pedem hoje: quem já pediu e quem já recebeu. Todo tamanho é
  * em "em", e a letra base acompanha a tela: serve em qualquer TV.
  */
 export default function ModoTv() {
@@ -69,7 +68,6 @@ export default function ModoTv() {
   const cartoes: { r: Requisicao; etapa: Etapa; lugar: Lugar }[] = [
     ...quadro.fila.slice(0, CABEM.fila).map((r, i) => ({ r, etapa: "FILA" as const, lugar: lugarNaFila(i, quadro.fila.length) })),
     ...quadro.separando.slice(0, CABEM.separando).map((r, i) => ({ r, etapa: "SEPARANDO" as const, lugar: lugarSeparando(i, separandoNaTela) })),
-    ...quadro.entregues.slice(0, cabemEntregues(setores.length)).map((r, i) => ({ r, etapa: "ENTREGUE" as const, lugar: lugarEntregue(i, setores.length) })),
   ].sort((a, b) => a.r.id.localeCompare(b.r.id)); // ordem fixa no HTML: só o lugar muda, e a animação não corta
 
   return (
@@ -99,9 +97,7 @@ export default function ModoTv() {
               título leva o amarelo de pendente e chama quem está longe. */}
           <Titulo coluna={COLUNAS.fila} texto="Chegaram para separar" n={quadro.fila.length} chama={quadro.fila.length > 0} />
           <Titulo coluna={COLUNAS.separando} texto="Separando agora" n={quadro.separando.length > 1 ? quadro.separando.length : 0} />
-          {setores.length > 0
-            ? <Titulo coluna={COLUNAS.dia} texto="Pedem hoje" />
-            : <Titulo coluna={COLUNAS.dia} texto="Entregues hoje" n={quadro.entregues.length} />}
+          <Titulo coluna={COLUNAS.dia} texto="Pedem hoje" />
         </div>
 
         <div className="relative flex-1 min-h-0">
@@ -109,22 +105,10 @@ export default function ModoTv() {
             <Cartao key={r.id} r={r} etapa={etapa} lugar={lugar} especial={especialDa(r, especiais)} agora={agora} juntas={separandoNaTela} />
           ))}
           {reqs && quadro.fila.length === 0 && <Vazio coluna={COLUNAS.fila}>Nenhuma requisição esperando</Vazio>}
-          {setores.length > 0 && (
-            <>
-              <Setores setores={setores} />
-              <div className="absolute" style={{ left: `${COLUNAS.dia.x}%`, width: `${COLUNAS.dia.l}%`, top: `${fimDosSetores(setores.length)}%` }}>
-                <h2 className="text-[1.5em] font-bold text-slate-700 whitespace-nowrap">
-                  Entregues hoje{quadro.entregues.length > 0 && <span className="text-slate-500 tabular-nums"> · {quadro.entregues.length}</span>}
-                </h2>
-                {reqs && quadro.entregues.length === 0 && <p className="mt-[.3em] text-[1.3em] text-slate-600">Nenhuma ainda</p>}
-              </div>
-            </>
-          )}
-          {reqs && setores.length === 0 && quadro.entregues.length === 0 && <Vazio coluna={COLUNAS.dia}>Nenhuma ainda</Vazio>}
+          {setores.length > 0 && <Setores setores={setores} />}
+          {reqs && setores.length === 0 && <Vazio coluna={COLUNAS.dia}>Nenhum setor</Vazio>}
           {!reqs && <Vazio coluna={COLUNAS.separando}>{falhou ? "Sem conexão. Tentando de novo..." : "Carregando..."}</Vazio>}
-          {reqs && quadro.separando.length === 0 && (
-            <Centro fila={quadro.fila.length} especiais={especiais} agora={agora} />
-          )}
+          {reqs && quadro.separando.length === 0 && <Parado fila={quadro.fila.length} />}
         </div>
       </main>
 
@@ -157,33 +141,32 @@ function Caixa({ marcada }: { marcada: boolean }) {
 }
 const RISCADO = "text-slate-500 line-through decoration-slate-400";
 
-/** Quem pede hoje: riscado já pediu, os outros ainda vão pedir. */
+/** Quem pede hoje. Sem nada na frente, ainda não pediu. */
 function Setores({ setores }: { setores: SetorDoDia[] }) {
-  const colunas = colunasDeSetor(setores.length);
   return (
     <ul
-      className="absolute top-0 grid gap-x-[1em]"
+      className="absolute top-0 grid overflow-hidden rounded-[.7em] border border-slate-200 bg-white px-[1.3em] shadow-sm"
       style={{
-        left: `${COLUNAS.dia.x}%`, width: `${COLUNAS.dia.l}%`, height: `${fimDosSetores(setores.length) - 3}%`,
-        gridAutoFlow: "column", gridTemplateColumns: `repeat(${colunas}, minmax(0, 1fr))`,
-        gridTemplateRows: `repeat(${Math.ceil(setores.length / colunas)}, minmax(0, 1fr))`,
+        left: `${COLUNAS.dia.x}%`, width: `${COLUNAS.dia.l}%`, height: `${Math.min(100, setores.length * 8.4)}%`,
+        gridTemplateRows: `repeat(${setores.length}, minmax(0, 1fr))`,
       }}
     >
       {setores.map((s) => (
-        <li key={s.setor} className="flex min-w-0 items-center gap-[.5em] text-[1.4em]">
-          <Caixa marcada={s.pediu} />
-          <span className={`truncate ${s.pediu ? RISCADO : "font-bold text-slate-900"}`}>{s.setor}</span>
+        <li key={s.setor} className="flex min-w-0 items-center justify-between gap-[1em] border-b border-slate-100 text-[1.5em] last:border-b-0">
+          <span className={`truncate ${s.situacao === "Entregue" ? "text-slate-600" : "font-bold text-slate-900"}`}>{s.setor}</span>
+          {s.situacao && (
+            <span key={s.situacao} className={`tv-surge shrink-0 font-semibold ${s.situacao === "Entregue" ? "text-emerald-700" : "text-amber-700"}`}>{s.situacao}</span>
+          )}
         </li>
       ))}
     </ul>
   );
 }
 
-/** Borda com a cor de status do app: amarela pendente, verde entregue. */
+/** Borda amarela: a cor de pendente do app. */
 const CORES: Record<Etapa, string> = {
   FILA: "bg-white border-slate-200 border-l-yellow-400",
   SEPARANDO: "bg-white border-teal-900 border-l-teal-900",
-  ENTREGUE: "bg-white border-slate-200 border-l-emerald-400",
 };
 
 function Cartao({ r, etapa, lugar, especial, agora, juntas }: {
@@ -196,7 +179,7 @@ function Cartao({ r, etapa, lugar, especial, agora, juntas }: {
     `#${r.codigo_requisicao ?? ""}`,
     especial ? [dadosDoTipo(especial.tipo).rotulo, especial.pax ? `${especial.pax} PAX` : ""].filter(Boolean).join(" ") : "",
     // O churrasco já tem tipo e PAX na linha; os itens aparecem na separação.
-    separando || (especial && etapa === "FILA") ? "" : `${itens.length} ${itens.length === 1 ? "item" : "itens"}`,
+    separando || especial ? "" : `${itens.length} ${itens.length === 1 ? "item" : "itens"}`,
   ].filter(Boolean).join(" · ");
   return (
     <article
@@ -205,7 +188,7 @@ function Cartao({ r, etapa, lugar, especial, agora, juntas }: {
     >
       <div className={`shrink-0 flex items-center gap-[1em] min-w-0 transition-colors duration-700 ${separando ? `bg-teal-900 text-white px-[1.5em] ${juntas === 1 ? "py-[1em]" : "py-[.5em]"}` : "px-[1.1em]"}`}>
         <div className="min-w-0 flex-1">
-          <p className={`truncate font-bold leading-[1.15] ${separando ? (juntas === 1 ? "text-[2.6em]" : "text-[1.9em]") : etapa === "ENTREGUE" ? "text-[1.35em]" : "text-[1.6em]"}`}>{nome}</p>
+          <p className={`truncate font-bold leading-[1.15] ${separando ? (juntas === 1 ? "text-[2.6em]" : "text-[1.9em]") : "text-[1.6em]"}`}>{nome}</p>
           <p className={`truncate ${separando ? "text-[1.3em] text-teal-100" : "text-[1.15em] text-slate-600"}`}>{detalhe}</p>
         </div>
         {separando ? (
@@ -214,7 +197,7 @@ function Cartao({ r, etapa, lugar, especial, agora, juntas }: {
           </p>
         ) : (
           <span className="shrink-0 text-[1.15em] font-semibold text-slate-600 tabular-nums">
-            {etapa === "ENTREGUE" ? format(new Date(r.termo_aceito_em!), "HH:mm") : haQuanto(r.created_at, agora)}
+            {haQuanto(r.created_at, agora)}
           </span>
         )}
       </div>
@@ -291,29 +274,14 @@ function Vazio({ coluna, children }: { coluna: Coluna; children: React.ReactNode
   );
 }
 
-/** Ninguém separando: diz isso e mostra o próximo churrasco, jantar ou evento. */
-function Centro({ fila, especiais, agora }: { fila: number; especiais: MapaDeEspeciais | null; agora: number }) {
-  const hoje = format(inicioDoDia(agora), "yyyy-MM-dd");
-  const proximo = useMemo(
-    () => [...(especiais?.values() || [])]
-      .filter((e) => aindaVai({ status: "PENDENTE" }, e, hoje))
-      .sort((a, b) => a.data!.localeCompare(b.data!))[0],
-    [especiais, hoje],
-  );
+/** Ninguém separando agora. */
+function Parado({ fila }: { fila: number }) {
   return (
-    <div className="tv-surge absolute inset-y-0 flex flex-col gap-[1.2em]" style={{ left: `${COLUNAS.separando.x}%`, width: `${COLUNAS.separando.l}%` }}>
-      <div className="flex-1 min-h-0 rounded-[.7em] bg-teal-900 text-white flex items-center justify-center text-center px-[2em]">
-        <p className="text-[3.4em] font-bold leading-tight">{fila > 0 ? "Ninguém separando" : "Tudo em dia"}</p>
-      </div>
-      {proximo && (
-        <div className="shrink-0 rounded-[.7em] bg-white border border-slate-200 shadow-sm px-[1.6em] py-[1.2em]">
-          <p className="text-[1.2em] text-slate-600">
-            {dadosDoTipo(proximo.tipo).rotulo} {proximo.data === hoje ? "hoje" : format(parseISO(proximo.data!), "EEEE, dd/MM", { locale: ptBR })}
-          </p>
-          <p className="text-[2em] font-bold leading-tight truncate">{proximo.nome}</p>
-          <p className="text-[1.2em] text-slate-600">{resumoDoEvento({ ...proximo, data: null })}</p>
-        </div>
-      )}
+    <div
+      className="tv-surge absolute inset-y-0 flex items-center justify-center rounded-[.7em] border border-slate-200 bg-white px-[2em] text-center shadow-sm"
+      style={{ left: `${COLUNAS.separando.x}%`, width: `${COLUNAS.separando.l}%` }}
+    >
+      <p className="text-[2.6em] font-bold leading-tight text-teal-900">{fila > 0 ? "Ninguém separando" : "Tudo em dia"}</p>
     </div>
   );
 }
@@ -333,22 +301,46 @@ function NovoPedido({ r, especial }: { r: Requisicao; especial: Especial | null 
   );
 }
 
-/** Só aparece fora da tela cheia: na TV ligada não sobra botão nenhum. */
+/** Entra e sai da tela cheia. Como no player de vídeo, some com o mouse parado. */
 function BotaoTelaCheia() {
   const [cheia, setCheia] = useState(() => !!document.fullscreenElement);
+  const [visivel, setVisivel] = useState(true);
   useEffect(() => {
-    const mudou = () => setCheia(!!document.fullscreenElement);
+    let t: ReturnType<typeof setTimeout>;
+    const mexeu = () => {
+      setVisivel(true);
+      clearTimeout(t);
+      t = setTimeout(() => setVisivel(false), 3000);
+    };
+    const mudou = () => { setCheia(!!document.fullscreenElement); mexeu(); };
+    mexeu();
+    window.addEventListener("pointermove", mexeu);
+    window.addEventListener("pointerdown", mexeu);
     document.addEventListener("fullscreenchange", mudou);
-    return () => document.removeEventListener("fullscreenchange", mudou);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("pointermove", mexeu);
+      window.removeEventListener("pointerdown", mexeu);
+      document.removeEventListener("fullscreenchange", mudou);
+    };
   }, []);
-  if (cheia || !document.documentElement.requestFullscreen) return null;
+  // O ponteiro parado no meio da TV também some.
+  useEffect(() => {
+    document.body.style.cursor = cheia && !visivel ? "none" : "";
+    return () => { document.body.style.cursor = ""; };
+  }, [cheia, visivel]);
+  if (!document.documentElement.requestFullscreen) return null;
+  const Icone = cheia ? Minimize : Maximize;
+  const nome = cheia ? "Sair da tela cheia" : "Tela cheia";
   return (
     <button
       type="button"
-      onClick={() => document.documentElement.requestFullscreen().catch(() => {})}
-      className="rounded-[.5em] bg-white text-teal-900 px-[1em] py-[.6em] text-[1.15em] font-bold hover:bg-teal-50"
+      aria-label={nome}
+      title={nome}
+      onClick={() => (cheia ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}
+      className={`flex h-11 w-11 items-center justify-center rounded-lg text-teal-100 transition-opacity duration-300 hover:text-white focus-visible:opacity-100 ${visivel ? "opacity-100" : "opacity-0"}`}
     >
-      Tela cheia
+      <Icone className="h-6 w-6" />
     </button>
   );
 }

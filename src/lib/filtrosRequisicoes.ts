@@ -12,12 +12,11 @@ export type FiltrosRequisicoes = {
   aba: string;
   /** Busca única: número (72 ou #72), item, setor ou quem pediu. */
   busca: string;
-  status: string;
-  lancamento: string;
+  /** Entregues, com ruptura, canceladas... (ver abasRequisicoes.ts). */
+  situacao: string;
   dataInicial: string;
   dataFinal: string;
-  painelAberto: boolean;
-  /** Tipo: TODOS, BASICA, CHURRASCO, JANTAR ou BUFFET (ver especiais.ts). */
+  /** Tipo: vazio (todos), BASICA, CHURRASCO, JANTAR ou BUFFET (ver especiais.ts). */
   tipo: string;
   /** Ordem da lista (ver ordemRequisicoes.ts). Não é filtro: não esconde nada. */
   ordem: string;
