@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { Check, Maximize, Minimize, Volume2, VolumeX } from "lucide-react";
 import { useTv } from "@/hooks/useTv";
+import { usePassos } from "@/hooks/useAoVivo";
+import type { AoVivo } from "@/lib/aoVivo";
 import { audioService } from "@/lib/audio";
 import { aplicarSaida, lerSaida, listarSaidas, nomeCurto, pedirSaidas, podeEscolherSaida, salvarSaida, type SaidaDeSom } from "@/lib/saidaDeSom";
 import { dadosDoTipo, especialDa, type Especial } from "@/lib/especiais";
 import {
-  CABEM, COLUNAS, haQuanto, linhasDoEspelho, lugarNaFila, lugarSeparando, marcado, montarQuadro, setoresDoDia,
+  CABEM, COLUNAS, entregue, haQuanto, linhasDoEspelho, lugarNaFila, lugarSeparando, marcado, montarQuadro, setoresDoDia,
   type Lugar, type SetorDoDia,
 } from "@/lib/tv";
 import { formatItemName, unidadeDoItem } from "@/lib/utils";
@@ -15,8 +17,11 @@ import type { Requisicao } from "@/types";
 
 /** Quanto tempo o "Novo pedido" ocupa a tela. */
 const AVISO_MS = 6000;
+/** Quanto tempo o "Entregue" fica no lugar antes de o cartão sair. */
+const ENTREGUE_MS = 7000;
 
 type Etapa = "FILA" | "SEPARANDO";
+type PassoNaTela = AoVivo["passo"] | "ENTREGUE";
 
 /**
  * TV do almoxarifado: segunda tela, vista de longe e sem ninguém tocar. Mostra o
@@ -26,6 +31,7 @@ type Etapa = "FILA" | "SEPARANDO";
  */
 export default function ModoTv() {
   const { reqs, especiais, usuarios, atualizadoEm, falhou } = useTv();
+  const passos = usePassos();
   const [agora, setAgora] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setAgora(Date.now()), 10_000);
@@ -67,10 +73,27 @@ export default function ModoTv() {
     return () => clearTimeout(t);
   }, [aviso]);
 
-  const separandoNaTela = Math.min(quadro.separando.length, CABEM.separando);
+  // Terminou com a TV olhando: o cartão diz "Entregue" por uns segundos e sai.
+  const vistos = useRef(new Set<string>());
+  const [encerrados, setEncerrados] = useState<Set<string>>(new Set());
+  const entreguesAgora = (reqs || []).filter((r) => entregue(r) && vistos.current.has(r.id) && !encerrados.has(r.id));
+  const idsEntregues = entreguesAgora.map((r) => r.id).join();
+  useEffect(() => {
+    for (const r of quadro.separando) vistos.current.add(r.id);
+  }, [quadro.separando]);
+  useEffect(() => {
+    if (!idsEntregues) return;
+    const ts = idsEntregues.split(",").map((id) => setTimeout(() => setEncerrados((e) => new Set(e).add(id)), ENTREGUE_MS + 900));
+    return () => ts.forEach(clearTimeout);
+  }, [idsEntregues]);
+  const noCentro = [...quadro.separando, ...entreguesAgora].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const passoDe = (r: Requisicao): PassoNaTela => (entregue(r) ? "ENTREGUE" : passos.get(r.id)?.passo ?? "SEPARANDO");
+  const ocioso = !!reqs && quadro.fila.length === 0 && noCentro.length === 0;
+
+  const separandoNaTela = Math.min(noCentro.length, CABEM.separando);
   const cartoes: { r: Requisicao; etapa: Etapa; lugar: Lugar }[] = [
     ...quadro.fila.slice(0, CABEM.fila).map((r, i) => ({ r, etapa: "FILA" as const, lugar: lugarNaFila(i, quadro.fila.length) })),
-    ...quadro.separando.slice(0, CABEM.separando).map((r, i) => ({ r, etapa: "SEPARANDO" as const, lugar: lugarSeparando(i, separandoNaTela) })),
+    ...noCentro.slice(0, CABEM.separando).map((r, i) => ({ r, etapa: "SEPARANDO" as const, lugar: lugarSeparando(i, separandoNaTela) })),
   ].sort((a, b) => a.r.id.localeCompare(b.r.id)); // ordem fixa no HTML: só o lugar muda, e a animação não corta
 
   return (
@@ -94,7 +117,8 @@ export default function ModoTv() {
         </div>
       </header>
 
-      <main className="flex-1 min-h-0 flex flex-col px-[2.2em] pt-[1.3em] pb-[1em]">
+      <main className="relative flex-1 min-h-0 flex flex-col px-[2.2em] pt-[1.3em] pb-[1em]">
+        <Facetas aparece={ocioso} />
         <div className="relative shrink-0 h-[3.1em] mb-[.7em]">
           {/* É por aqui que o trabalho começa: com requisição esperando, o
               título leva o amarelo de pendente e chama quem está longe. */}
@@ -105,13 +129,13 @@ export default function ModoTv() {
 
         <div className="relative flex-1 min-h-0">
           {cartoes.map(({ r, etapa, lugar }) => (
-            <Cartao key={r.id} r={r} etapa={etapa} lugar={lugar} especial={especialDa(r, especiais)} agora={agora} juntas={separandoNaTela} />
+            <Cartao key={r.id} r={r} etapa={etapa} lugar={lugar} especial={especialDa(r, especiais)} agora={agora} juntas={separandoNaTela} passo={passoDe(r)} aoVivo={passos.get(r.id)} />
           ))}
           {reqs && quadro.fila.length === 0 && <Vazio coluna={COLUNAS.fila}>Nenhuma requisição esperando</Vazio>}
           {setores.length > 0 && <Setores setores={setores} />}
           {reqs && setores.length === 0 && <Vazio coluna={COLUNAS.dia}>Nenhum setor</Vazio>}
           {!reqs && <Vazio coluna={COLUNAS.separando}>{falhou ? "Sem conexão. Tentando de novo..." : "Carregando..."}</Vazio>}
-          {reqs && quadro.separando.length === 0 && <Parado fila={quadro.fila.length} />}
+          {reqs && noCentro.length === 0 && <Parado fila={quadro.fila.length} />}
         </div>
       </main>
 
@@ -137,7 +161,7 @@ function Titulo({ coluna, texto, n = 0, chama }: { coluna: Coluna; texto: string
 /** A mesma caixa de marcar da tela de separação. */
 function Caixa({ marcada }: { marcada: boolean }) {
   return (
-    <span className={`shrink-0 flex h-[1.25em] w-[1.25em] items-center justify-center rounded-[.25em] border-[.1em] transition-colors duration-500 ${marcada ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-white text-transparent"}`}>
+    <span key={String(marcada)} className={`${marcada ? "tv-estala" : ""} shrink-0 flex h-[1.25em] w-[1.25em] items-center justify-center rounded-[.25em] border-[.1em] transition-colors duration-500 ${marcada ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-300 bg-white text-transparent"}`}>
       <Check className="h-[.95em] w-[.95em] stroke-[3.5]" />
     </span>
   );
@@ -155,7 +179,7 @@ function Setores({ setores }: { setores: SetorDoDia[] }) {
       }}
     >
       {setores.map((s) => (
-        <li key={s.setor} className="flex min-w-0 items-center justify-between gap-[1em] border-b border-slate-100 text-[1.5em] last:border-b-0">
+        <li key={s.setor + s.situacao} className={`${s.situacao ? "tv-marcou" : ""} -mx-[.87em] flex min-w-0 px-[.87em] items-center justify-between gap-[1em] border-b border-slate-100 text-[1.5em] last:border-b-0`}>
           <span className={`truncate ${s.situacao === "Entregue" ? "text-slate-600" : "font-bold text-slate-900"}`}>{s.setor}</span>
           {s.situacao && (
             <span key={s.situacao} className={`tv-surge shrink-0 font-semibold ${s.situacao === "Entregue" ? "text-emerald-700" : "text-amber-700"}`}>{s.situacao}</span>
@@ -172,11 +196,14 @@ const CORES: Record<Etapa, string> = {
   SEPARANDO: "bg-white border-teal-900 border-l-teal-900",
 };
 
-function Cartao({ r, etapa, lugar, especial, agora, juntas }: {
+function Cartao({ r, etapa, lugar, especial, agora, juntas, passo, aoVivo }: {
   r: Requisicao; etapa: Etapa; lugar: Lugar; especial: Especial | null; agora: number; juntas: number;
+  passo: PassoNaTela; aoVivo?: AoVivo;
 }) {
   const itens = r.itens || [];
   const separando = etapa === "SEPARANDO";
+  const conferidos = useMemo(() => new Set(passo === "CONFERENCIA" ? aoVivo?.conferidos : []), [passo, aoVivo]);
+  const prontos = passo === "CONFERENCIA" ? conferidos.size : itens.filter(marcado).length;
   const nome = especial?.nome || r.departamento;
   const detalhe = [
     `#${r.codigo_requisicao ?? ""}`,
@@ -186,8 +213,8 @@ function Cartao({ r, etapa, lugar, especial, agora, juntas }: {
   ].filter(Boolean).join(" · ");
   return (
     <article
-      className={`tv-cartao absolute box-border overflow-hidden rounded-[.7em] border border-l-[.35em] shadow-sm text-slate-800 flex flex-col ${CORES[etapa]} ${separando ? "z-10" : "justify-center"}`}
-      style={{ left: `${lugar.x}%`, top: `${lugar.y}%`, width: `${lugar.l}%`, height: `${lugar.a}%` }}
+      className={`tv-cartao absolute box-border overflow-hidden rounded-[.7em] border border-l-[.35em] shadow-sm text-slate-800 flex flex-col ${CORES[etapa]} ${separando ? "z-10" : "justify-center"} ${separando && passo === "ENTREGUE" ? "tv-sai" : ""}`}
+      style={{ ["--tv-espera" as string]: `${ENTREGUE_MS}ms`, left: `${lugar.x}%`, top: `${lugar.y}%`, width: `${lugar.l}%`, height: `${lugar.a}%` }}
     >
       <div className={`shrink-0 flex items-center gap-[1em] min-w-0 transition-colors duration-700 ${separando ? `bg-teal-900 text-white px-[1.5em] ${juntas === 1 ? "py-[1em]" : "py-[.5em]"}` : "px-[1.1em]"}`}>
         <div className="min-w-0 flex-1">
@@ -196,7 +223,7 @@ function Cartao({ r, etapa, lugar, especial, agora, juntas }: {
         </div>
         {separando ? (
           <p className={`shrink-0 font-bold leading-none tabular-nums ${juntas === 1 ? "text-[2.6em]" : "text-[1.9em]"}`}>
-            {itens.filter(marcado).length}<span className="font-medium text-teal-100"> de {itens.length}</span>
+            {prontos}<span className="font-medium text-teal-100"> de {itens.length}</span>
           </p>
         ) : (
           <span className="shrink-0 text-[1.15em] font-semibold text-slate-600 tabular-nums">
@@ -204,19 +231,78 @@ function Cartao({ r, etapa, lugar, especial, agora, juntas }: {
           </span>
         )}
       </div>
-      {separando && <Espelho itens={itens} juntas={juntas} />}
+      {separando && juntas < 3 && <Etapas passo={passo} />}
+      {separando && (
+        passo === "ENTREGUE" ? <Entregue />
+          : passo === "ASSINA_RECEBE" || passo === "ASSINA_ALMOX" ? <Assinando key={passo} passo={passo} assinado={!!aoVivo?.assinado} />
+            : <Espelho key={passo} itens={itens} juntas={juntas} feito={passo === "CONFERENCIA" ? (l) => conferidos.has(l.id) : marcado} conferencia={passo === "CONFERENCIA"} />
+      )}
     </article>
   );
 }
 
+const ETAPAS = ["Separação", "Conferência", "Assinaturas", "Entregue"];
+const LUGAR_DO_PASSO: Record<PassoNaTela, number> = { SEPARANDO: 0, CONFERENCIA: 1, ASSINA_RECEBE: 2, ASSINA_ALMOX: 2, ENTREGUE: 3 };
+
+/** Em que ponto está, de ponta a ponta. */
+function Etapas({ passo }: { passo: PassoNaTela }) {
+  const atual = LUGAR_DO_PASSO[passo];
+  return (
+    <ol className="shrink-0 grid grid-cols-4 gap-[.5em] px-[1.5em] pt-[.9em]">
+      {ETAPAS.map((nome, i) => (
+        <li key={nome} aria-current={i === atual ? "step" : undefined}>
+          <span className="block h-[.35em] overflow-hidden rounded-full bg-slate-200">
+            <span className={`block h-full origin-left rounded-full transition-transform duration-700 ${passo === "ENTREGUE" ? "bg-emerald-500" : "bg-teal-600"} ${i <= atual ? "scale-x-100" : "scale-x-0"}`} />
+          </span>
+          <span className={`mt-[.3em] block truncate text-[1.25em] ${i === atual ? "font-bold text-teal-900" : "text-slate-500"}`}>{nome}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Assinando({ passo, assinado }: { passo: "ASSINA_RECEBE" | "ASSINA_ALMOX"; assinado: boolean }) {
+  return (
+    <div className="tv-surge flex-1 min-h-0 flex flex-col items-center justify-center gap-[.6em] px-[2em] text-center">
+      <p className="text-[2.2em] font-bold leading-tight text-teal-900">{passo === "ASSINA_RECEBE" ? "Assinatura de quem recebe" : "Assinatura do almoxarifado"}</p>
+      {/* Um risco qualquer, sempre o mesmo: a assinatura de verdade não vem para a TV. */}
+      <svg viewBox="0 0 300 70" className="h-[6em] min-h-0 shrink" fill="none" aria-hidden="true">
+        <path d="M20 62H280" className="stroke-slate-300" strokeWidth="2" />
+        <path
+          key={String(assinado)}
+          d="M40 48C55 10 72 8 66 34C62 54 84 46 96 28C104 16 112 22 106 38C102 52 122 48 134 32C146 18 152 30 148 42C146 54 170 46 186 30C200 18 208 30 204 42C202 52 232 46 262 26"
+          pathLength={1}
+          className={`stroke-teal-700 ${assinado ? "tv-traco" : "tv-traco-repete"}`}
+          strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"
+        />
+      </svg>
+      <p className={`text-[1.5em] ${assinado ? "font-bold text-emerald-700" : "text-slate-600"}`}>{assinado ? "Assinado" : "Assinando no celular"}</p>
+    </div>
+  );
+}
+
+function Entregue() {
+  return (
+    <div className="tv-surge flex-1 min-h-0 flex flex-col items-center justify-center gap-[1em]">
+      <svg viewBox="0 0 100 100" className="tv-estala h-[11em] min-h-0 shrink" fill="none" aria-hidden="true">
+        <circle cx="50" cy="50" r="46" className="fill-emerald-600" />
+        <path d="M29 52L44 67L72 36" pathLength={1} className="tv-traco stroke-white" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <p className="text-[3em] font-bold leading-none text-emerald-700">Entregue</p>
+    </div>
+  );
+}
+
 /**
- * Os itens como no celular de quem separa: marcou lá, risca aqui. Pedido que
- * não cabe inteiro vira páginas, e a TV acompanha onde a pessoa está marcando.
+ * Os itens como no celular de quem separa: marcou lá, marca aqui. Na separação
+ * o item pronto fica riscado; na conferência, é ticado de novo com a quantidade
+ * que vai. Pedido que não cabe inteiro vira páginas, e a TV acompanha.
  */
-function Espelho({ itens, juntas }: { itens: NonNullable<Requisicao["itens"]>; juntas: number }) {
+type Linha = NonNullable<Requisicao["itens"]>[number];
+function Espelho({ itens, juntas, feito, conferencia }: { itens: Linha[]; juntas: number; feito: (l: Linha) => boolean; conferencia: boolean }) {
   const cabem = linhasDoEspelho(juntas);
   const paginas = Math.max(1, Math.ceil(itens.length / cabem));
-  const primeiroAberto = itens.findIndex((l) => !marcado(l));
+  const primeiroAberto = itens.findIndex((l) => !feito(l));
   const [pagina, setPagina] = useState(() => Math.max(0, Math.floor(primeiroAberto / cabem)));
   const atual = Math.min(pagina, paginas - 1);
   const daPagina = itens.slice(atual * cabem, (atual + 1) * cabem);
@@ -224,14 +310,14 @@ function Espelho({ itens, juntas }: { itens: NonNullable<Requisicao["itens"]>; j
   const antes = useRef<Set<string> | null>(null);
   useEffect(() => {
     const ja = antes.current;
-    antes.current = new Set(itens.filter(marcado).map((l) => l.id));
+    antes.current = new Set(itens.filter(feito).map((l) => l.id));
     if (!ja) return;
-    const novo = itens.findIndex((l) => marcado(l) && !ja.has(l.id));
+    const novo = itens.findIndex((l) => feito(l) && !ja.has(l.id));
     if (novo >= 0) setPagina(Math.floor(novo / cabem));
-  }, [itens, cabem]);
+  }, [itens, cabem, feito]);
 
   // Página toda marcada: mostra um instante e vai para a que ainda tem item.
-  const acabou = daPagina.every(marcado) && primeiroAberto >= 0;
+  const acabou = daPagina.every(feito) && primeiroAberto >= 0;
   useEffect(() => {
     if (!acabou) return;
     const t = setTimeout(() => setPagina(Math.floor(primeiroAberto / cabem)), 3000);
@@ -243,22 +329,24 @@ function Espelho({ itens, juntas }: { itens: NonNullable<Requisicao["itens"]>; j
   return (
     <div className="tv-surge flex-1 min-h-0 flex flex-col px-[1.5em] py-[.7em]">
       <ul
-        className="flex-1 min-h-0 grid"
+        key={atual}
+        className={`${paginas > 1 ? "tv-surge" : ""} flex-1 min-h-0 grid`}
         style={{ gridTemplateRows: `repeat(${folgado ? 7 : cabem}, minmax(0, 1fr))` }}
       >
         {daPagina.map((l) => {
-          const ok = marcado(l);
+          const ok = feito(l);
+          const pronto = marcado(l);
           const unidade = unidadeDoItem(l);
-          const separado = ok ? Number(l.quantidade_separada) : l.quantidade;
-          const r = avaliarSeparacao(l.quantidade, unidade, separado, ok ? unidadeEntregue(l) : unidade);
+          const separado = pronto ? Number(l.quantidade_separada) : l.quantidade;
+          const r = avaliarSeparacao(l.quantidade, unidade, separado, pronto ? unidadeEntregue(l) : unidade);
           return (
-            <li key={l.id} className={`flex min-w-0 items-center gap-[.6em] border-b border-slate-100 ${folgado ? "text-[1.9em]" : "text-[1.55em]"}`}>
+            <li key={l.id + ok} className={`${ok ? "tv-marcou" : ""} flex min-w-0 items-center gap-[.6em] border-b border-slate-100 ${folgado ? "text-[1.9em]" : "text-[1.55em]"}`}>
               <Caixa marcada={ok} />
-              <span className={`min-w-0 flex-1 truncate ${ok ? RISCADO : "font-bold text-slate-900"}`}>{formatItemName(l.item?.nome) || "Item"}</span>
-              {ok && r.situacao === "falta" ? (
+              <span className={`min-w-0 flex-1 truncate ${ok && !conferencia ? RISCADO : "font-bold text-slate-900"}`}>{formatItemName(l.item?.nome) || "Item"}</span>
+              {pronto && r.situacao === "falta" && !conferencia ? (
                 <span className="shrink-0 font-bold text-orange-700 tabular-nums">Falta {formatarQtd(r.faltante)} {unidade}</span>
               ) : (
-                <span className={`shrink-0 tabular-nums ${ok ? "text-slate-500" : "font-bold text-teal-700"}`}>{formatarQtd(separado)} {ok ? unidadeEntregue(l) : unidade}</span>
+                <span className={`shrink-0 tabular-nums ${ok && !conferencia ? "text-slate-500" : "font-bold text-teal-700"}`}>{formatarQtd(separado)} {pronto ? unidadeEntregue(l) : unidade}</span>
               )}
             </li>
           );
@@ -277,14 +365,48 @@ function Vazio({ coluna, children }: { coluna: Coluna; children: React.ReactNode
   );
 }
 
-/** Ninguém separando agora. */
+/** As peças da logo do hotel, recortadas da própria imagem. */
+const PECAS = [
+  { corte: "polygon(22.4% 17.9%, 78.7% 17.9%, 22.4% 66.7%)", x: "-4%", y: "-9%", g: "-3deg" },
+  { corte: "polygon(17.5% 32.4%, 22.6% 37%, 22.6% 66.8%, 41.2% 50.8%, 77.4% 81.9%, 17.5% 81.9%)", x: "-7%", y: "8%", g: "3deg" },
+  { corte: "polygon(81% 25.4%, 52.8% 49.6%, 82.4% 75.4%, 71.3% 49.6%)", x: "14%", y: "0%", g: "0deg" },
+];
+
+/** Ninguém separando agora: a logo do hotel se monta e desmonta devagar. */
 function Parado({ fila }: { fila: number }) {
   return (
     <div
-      className="tv-surge absolute inset-y-0 flex items-center justify-center rounded-[.7em] border border-slate-200 bg-white px-[2em] text-center shadow-sm"
+      className="tv-surge absolute inset-y-0 flex flex-col items-center justify-center text-center"
       style={{ left: `${COLUNAS.separando.x}%`, width: `${COLUNAS.separando.l}%` }}
     >
+      <div aria-hidden="true" className="relative h-[24em] w-[24em]">
+        {PECAS.map((p) => (
+          <img
+            key={p.corte}
+            src="/icon-512x512.png"
+            alt=""
+            className="tv-peca absolute inset-0 h-full w-full"
+            style={{ clipPath: p.corte, ["--x" as string]: p.x, ["--y" as string]: p.y, ["--g" as string]: p.g }}
+          />
+        ))}
+      </div>
       <p className="text-[2.6em] font-bold leading-tight text-teal-900">{fila > 0 ? "Ninguém separando" : "Tudo em dia"}</p>
+    </div>
+  );
+}
+
+/** Fundo da TV parada: os recortes da logo, bem claros, andando devagar. */
+const FACETAS = [
+  { corte: "polygon(0 0, 100% 0, 0 88%)", cor: "bg-teal-700/10", lugar: "left-[-12%] top-[-18%] h-[95%] w-[58%]", t: "26s" },
+  { corte: "polygon(0 12%, 100% 100%, 0 100%)", cor: "bg-teal-900/10", lugar: "left-[-8%] bottom-[-22%] h-[85%] w-[62%]", t: "34s" },
+  { corte: "polygon(100% 0, 0 50%, 100% 100%, 66% 50%)", cor: "bg-red-600/[.07]", lugar: "right-[-9%] top-[22%] h-[100%] w-[36%]", t: "30s" },
+];
+function Facetas({ aparece }: { aparece: boolean }) {
+  return (
+    <div aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden transition-opacity duration-1000 ${aparece ? "opacity-100" : "opacity-0"}`}>
+      {aparece && FACETAS.map((f) => (
+        <div key={f.corte} className={`tv-faceta absolute ${f.cor} ${f.lugar}`} style={{ clipPath: f.corte, ["--t" as string]: f.t }} />
+      ))}
     </div>
   );
 }
@@ -354,7 +476,8 @@ function Controles() {
     <div className={`relative flex items-center transition-opacity duration-300 focus-within:opacity-100 ${visivel ? "opacity-100" : "opacity-0"}`}>
       {!comSom ? (
         // O clique em si já libera o som (App.tsx liga o áudio em qualquer clique).
-        <button type="button" className={`${BOTAO} text-sm font-semibold`}>
+        // Primeira vez: já abre a escolha da TV, senão sairia na caixa.
+        <button type="button" onClick={() => { if (!lerSaida() && podeEscolherSaida()) setAberto(true); }} className={`${BOTAO} text-sm font-semibold`}>
           <VolumeX className="h-6 w-6" /> Ligar o som
         </button>
       ) : podeEscolherSaida() && (

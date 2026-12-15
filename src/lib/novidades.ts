@@ -36,6 +36,16 @@ const almox = (texto: string): Mudanca => ({ texto, soAlmoxarifado: true });
 
 export const VERSOES: Versao[] = [
   {
+    versao: "1.21",
+    data: "15/12/2026",
+    titulo: "A TV acompanha a entrega até a assinatura",
+    mudancas: [
+      almox("Na TV, a requisição em separação passa por conferência, assinaturas e entregue junto com o celular. A assinatura em si não aparece."),
+      almox("Sem nada para separar, a TV mostra a logo do hotel em movimento."),
+      almox("O botão Ligar o som já abre a escolha da TV na primeira vez."),
+    ],
+  },
+  {
     versao: "1.20.2",
     data: "15/12/2026",
     titulo: "O som do app pode sair na TV",

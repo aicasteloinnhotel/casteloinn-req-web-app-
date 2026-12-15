@@ -397,7 +397,7 @@ export const getRequisicoesDaTv = async (desde: Date): Promise<Requisicao[]> => 
       `id, codigo_requisicao, departamento, status, observacao, created_at, termo_aceito_em, requisicao_origem_id, locked_by, locked_at,
       itens:requisicao_itens!requisicao_itens_requisicao_id_fkey(id, item_id, quantidade, unidade, quantidade_separada, unidade_separada, item:itens(nome, unidade))`,
     )
-    .or(`status.in.(PENDENTE,SEPARANDO),and(status.eq.AGUARDANDO,locked_by.not.is.null),created_at.gte.${dia}`)
+    .or(`status.in.(PENDENTE,SEPARANDO),and(status.eq.AGUARDANDO,locked_by.not.is.null),created_at.gte.${dia},termo_aceito_em.gte.${dia}`)
     .order("created_at", { ascending: true });
   if (error) throw error;
   return (data || []) as unknown as Requisicao[];

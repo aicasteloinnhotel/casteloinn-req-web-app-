@@ -577,7 +577,8 @@ export default function AjudaSobre() {
                     No Painel, toque no ícone de <strong>TV</strong>, arraste a janela para a TV e toque no
                     ícone de tela cheia, ao lado da hora (ele some com o mouse parado; mexa o mouse para voltar).
                     À esquerda, as requisições que chegaram para separar. No meio, a que está sendo separada,
-                    com os itens riscados conforme são marcados no celular. À direita, os setores que pedem
+                    passo a passo como no celular: itens, conferência, assinaturas e entregue (a assinatura
+                    em si não aparece). À direita, os setores que pedem
                     hoje, pelos dias marcados em Usuários, com <strong>Pediu</strong> ou{" "}
                     <strong>Entregue</strong> na frente. Sem nada na frente, ainda não pediu.
                   </p>

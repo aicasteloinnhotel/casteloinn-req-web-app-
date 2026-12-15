@@ -29,6 +29,9 @@ const emSeparacao = (r: Requisicao, agora: number): boolean => {
   return r.status === "AGUARDANDO" && !!r.locked_by && agora - trava < TRAVA_VIVA_MS;
 };
 
+/** Saiu material. Ruptura total: nada saiu, então não é entrega. */
+export const entregue = (r: Pick<Requisicao, "status">): boolean => foiEntregue(r.status) && r.status !== "RUPTURA_TOTAL";
+
 export function montarQuadro(reqs: Requisicao[], agora: number): QuadroDaTv {
   const t = (iso?: string | null) => (iso ? new Date(iso).getTime() : 0);
   const porChegada = (a: Requisicao, b: Requisicao) => t(a.created_at) - t(b.created_at);
@@ -66,8 +69,6 @@ export function setoresDoDia(
     if (!comSolicitante.has(setor) && doAlmoxarifado.has(setor)) continue;
     pedidos.set(setor, [...(pedidos.get(setor) || []), r]);
   }
-  // Ruptura total: nada saiu, então não é entrega.
-  const entregue = (r: Requisicao) => foiEntregue(r.status) && r.status !== "RUPTURA_TOTAL";
   const situacao = (setor: string): SituacaoDoSetor => {
     const dele = pedidos.get(setor);
     return !dele ? "" : dele.every(entregue) ? "Entregue" : "Pediu";

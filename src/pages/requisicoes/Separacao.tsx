@@ -60,6 +60,7 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { StatusBadge } from "@/components/StatusBadge";
 import { playSound } from "@/lib/sounds";
+import { useContarPasso } from "@/hooks/useAoVivo";
 import {
   Dialog,
   DialogContent,
@@ -338,6 +339,14 @@ export default function Separacao() {
   const totalItems = allItems.length;
   const isAllChecked = checkedItems.size === totalItems && totalItems > 0;
   const isAllConferidos = totalItems > 0 && allItems.every(item => !!conferenciaChecks[item.id]);
+
+  // A TV do almoxarifado acompanha: itens, conferência e assinaturas.
+  useContarPasso(req ? {
+    id: req.id,
+    passo: !showSignatureModal ? "SEPARANDO" : signatureStep === 1 ? "CONFERENCIA" : signatureStep === 2 ? "ASSINA_RECEBE" : "ASSINA_ALMOX",
+    conferidos: showSignatureModal ? allItems.filter((i) => conferenciaChecks[i.id]).map((i) => i.id) : [],
+    assinado: signatureStep === 2 ? temAssinaturaSolicitante : signatureStep === 3 && temAssinaturaAlmoxarifado,
+  } : null);
 
 
   const handleCancelar = async () => {

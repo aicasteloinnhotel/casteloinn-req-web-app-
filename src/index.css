@@ -181,6 +181,60 @@ input[type='number']::-webkit-outer-spin-button {
 @keyframes tv-surge {
   from { opacity: 0; transform: translateY(1em); }
 }
+/* Item marcado: a linha acende em verde e apaga. */
+.tv-marcou {
+  animation: tv-marcou 1.6s ease-out;
+}
+@keyframes tv-marcou {
+  from { background-color: #a7f3d0; }
+}
+.tv-estala {
+  animation: tv-estala 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+@keyframes tv-estala {
+  from { transform: scale(0.4); }
+}
+/* Entregue: o cartão segue para a lista dos setores, à direita. */
+.tv-sai {
+  animation: tv-sai 0.9s ease-in both;
+  animation-delay: var(--tv-espera);
+}
+@keyframes tv-sai {
+  to { opacity: 0; transform: translateX(45%) scale(0.55); }
+}
+/* Traço que se desenha (caneta da assinatura e visto da entrega). */
+.tv-traco {
+  stroke-dasharray: 1;
+  animation: tv-traco 0.8s 0.2s ease-out both;
+}
+.tv-traco-repete {
+  stroke-dasharray: 1;
+  animation: tv-traco-repete 3.6s ease-in-out infinite;
+}
+@keyframes tv-traco {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes tv-traco-repete {
+  0% { stroke-dashoffset: 1; opacity: 1; }
+  60%, 85% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+/* Sem trabalho: as três peças da logo se afastam e se encaixam de novo. */
+.tv-peca {
+  animation: tv-peca 9s cubic-bezier(0.6, 0, 0.2, 1) infinite;
+}
+@keyframes tv-peca {
+  0%, 46%, 78%, 100% { transform: none; }
+  60%, 64% { transform: translate(var(--x), var(--y)) rotate(var(--g)); }
+}
+.tv-faceta {
+  animation: tv-faceta var(--t) ease-in-out infinite alternate;
+}
+@keyframes tv-faceta {
+  from { transform: translate(-6%, -4%) rotate(-5deg); }
+  to { transform: translate(8%, 6%) rotate(7deg); }
+}
 .tv-aviso {
   animation: tv-aviso 6s ease-in-out both;
 }
@@ -190,5 +244,6 @@ input[type='number']::-webkit-outer-spin-button {
   100% { clip-path: inset(0 0 0 100%); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tv-cartao, .tv-surge, .tv-aviso { animation: none; transition: none; }
+  .tv-cartao, .tv-surge, .tv-aviso, .tv-marcou, .tv-estala, .tv-traco, .tv-traco-repete, .tv-peca, .tv-faceta { animation: none; transition: none; }
+  .tv-sai { animation-duration: 0.01s; }
 }
