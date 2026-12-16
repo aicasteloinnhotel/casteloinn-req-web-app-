@@ -36,6 +36,15 @@ const almox = (texto: string): Mudanca => ({ texto, soAlmoxarifado: true });
 
 export const VERSOES: Versao[] = [
   {
+    versao: "1.21.2",
+    data: "16/12/2026",
+    titulo: "Carne do jantar calculada por quem deve jantar",
+    mudancas: [
+      almox("No Jantar, você informa o total de pessoas do dia seguinte e o app calcula o PAX: total × 1,1 × 0,4. O peso das carnes sai desse PAX."),
+      almox("Os fatores 1,1 e 0,4 mudam na própria ficha do Jantar, em Mudar. Salvar como padrão vale para os próximos."),
+    ],
+  },
+  {
     versao: "1.21.1",
     data: "15/12/2026",
     titulo: "Fotos da entrega inteiras, até 10 no comprovante",

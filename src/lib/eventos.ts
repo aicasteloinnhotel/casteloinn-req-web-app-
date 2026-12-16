@@ -23,7 +23,7 @@ export const TIPOS_EVENTO: { tipo: TipoEvento; rotulo: string }[] = [
  */
 export const rotuloDoTipo = (t: string | null | undefined) => (t === "JANTAR" ? "Jantar" : "Evento");
 
-/** kg por PAX de cada tipo de carne (tabela parametros_carne). */
+/** kg por PAX de cada tipo de carne e fatores do jantar (tabela parametros_carne). */
 export type ParametrosCarne = {
   vermelha_sem_osso: number;
   vermelha_com_osso: number;
@@ -31,6 +31,9 @@ export type ParametrosCarne = {
   branca_com_osso: number;
   churrasco_pequeno: number;
   churrasco_grande: number;
+  /** Fatores do PAX do jantar: total do dia seguinte × margem × fração. */
+  jantar_margem: number;
+  jantar_fracao: number;
 };
 
 /** Os valores da planilha: valem até o AJUSTE_15 ser rodado ou se o banco falhar. */
@@ -41,6 +44,8 @@ export const PARAMETROS_PADRAO: ParametrosCarne = {
   branca_com_osso: 0.22,
   churrasco_pequeno: 0.5,
   churrasco_grande: 0.47,
+  jantar_margem: 1.1,
+  jantar_fracao: 0.4,
 };
 
 export const CHAVES_EVENTO: { chave: keyof ParametrosCarne; cor: CorCarne; osso: boolean; rotulo: string }[] = [
@@ -71,6 +76,22 @@ export const lerParametros = (bruto: unknown): ParametrosCarne => {
 /** PAX × kg por PAX, com 2 casas (como a planilha). */
 export const sugestaoKg = (pax: number, kgPorPax: number): number =>
   pax > 0 && kgPorPax > 0 ? Math.round(pax * kgPorPax * 100) / 100 : 0;
+
+/**
+ * Quantas pessoas jantam: o total de pessoas do dia seguinte × os dois fatores
+ * (começam em 1,1 e 0,4 e mudam na ficha). Ex.: 49 pessoas = 21,56, ou seja,
+ * 22 PAX. O toFixed tira a sobra de casa decimal antes de arredondar.
+ */
+export const paxDoJantar = (total: number, margem: number, fracao: number): number =>
+  total > 0 ? Math.max(1, Math.round(Number((total * margem * fracao).toFixed(6)))) : 0;
+
+/** "1,1" → 1.1; vazio ou fora de 0 a 5 = NaN. */
+export const lerFator = (texto: string): number => {
+  const t = texto.trim().replace(",", ".");
+  const n = t ? Number(t) : NaN;
+  return kgValido(n) ? n : NaN;
+};
+export const mostrarFator = (n: number) => String(n).replace(".", ",");
 
 /** kg ↔ gramas na tela (a pessoa pensa em "270 g por pessoa"). */
 export const paraGramas = (kg: number) => Math.round(kg * 1000);

@@ -12,7 +12,7 @@ import { formatarQtd, opcoesDeUnidade } from "@/lib/unidades";
 import { buscarItens } from "@/lib/pedido";
 import { lerQuantidade } from "@/lib/devolucaoEmLote";
 import {
-  CHAVES_EVENTO, chaveDe, deGramas, kgValido, palpiteDoCorte, PARAMETROS_PADRAO, paraGramas, sugestaoKg,
+  CHAVES_EVENTO, chaveDe, deGramas, kgValido, lerFator, mostrarFator, palpiteDoCorte, PARAMETROS_PADRAO, paraGramas, paxDoJantar, sugestaoKg,
   type CorCarne, type ParametrosCarne, type TipoEvento,
 } from "@/lib/eventos";
 import { ABA, ABA_ATIVA, ABA_INATIVA, BOTAO_PRIMARIO, CAMPO, SELETOR, TITULO } from "@/lib/estilos";
@@ -27,9 +27,14 @@ const DONO_DO_TIPO = "evento_dono_"; // + JANTAR / BUFFET: quem recebeu da últi
 type Corte = { item: Item; cor: CorCarne; osso: boolean; unidade: string; qtd: string; manual: boolean };
 type Outro = { item: Item; unidade: string; qtd: string };
 type Gramas = Record<string, string>;
+type ChaveFator = "jantar_margem" | "jantar_fracao";
+const FATORES: { chave: ChaveFator; rotulo: string }[] = [
+  { chave: "jantar_margem", rotulo: "Primeiro fator do jantar" },
+  { chave: "jantar_fracao", rotulo: "Segundo fator do jantar" },
+];
 
 type Rascunho = {
-  tipo: TipoEvento; nome: string; data: string; horario: string; pax: string; donoId: string; gramas: Gramas;
+  tipo: TipoEvento; nome: string; data: string; horario: string; pax: string; donoId: string; gramas: Gramas; fatores?: Gramas;
   cortes: { item_id: string; cor: CorCarne; osso: boolean; unidade: string; qtd: string; manual: boolean }[];
   outros: { item_id: string; unidade: string; qtd: string }[];
 };
@@ -83,6 +88,9 @@ export default function NovoEvento() {
   const [params, setParams] = useState<ParametrosCarne>(PARAMETROS_PADRAO);
   // Gramas mudadas só neste evento (vazio = segue o padrão).
   const [gramas, setGramas] = useState<Gramas>({});
+  // Fatores do jantar mudados só nesta ficha (vazio = segue o padrão).
+  const [fatores, setFatores] = useState<Gramas>({});
+  const [fatoresAbertos, setFatoresAbertos] = useState(false);
   const [salvandoGramas, setSalvandoGramas] = useState(false);
   const [cortes, setCortes] = useState<Corte[]>([]);
   const [outros, setOutros] = useState<Outro[]>([]);
@@ -105,6 +113,7 @@ export default function NovoEvento() {
         if (r) {
           setNome(r.nome || ""); setData(r.data || hoje()); setHorario(r.horario || ""); setPax(r.pax || "");
           setGramas(r.gramas || {});
+          setFatores(r.fatores || {});
           const porId = new Map(ativos.map((i) => [i.id, i]));
           setCortes((r.cortes || []).flatMap((c) => {
             const item = porId.get(c.item_id);
@@ -129,15 +138,23 @@ export default function NovoEvento() {
     if (carregando) return;
     try {
       const r: Rascunho = {
-        tipo, nome, data, horario, pax, donoId, gramas,
+        tipo, nome, data, horario, pax, donoId, gramas, fatores,
         cortes: cortes.map((c) => ({ item_id: c.item.id, cor: c.cor, osso: c.osso, unidade: c.unidade, qtd: c.qtd, manual: c.manual })),
         outros: outros.map((o) => ({ item_id: o.item.id, unidade: o.unidade, qtd: o.qtd })),
       };
       localStorage.setItem(RASCUNHO, JSON.stringify(r));
     } catch { /* sem armazenamento: segue sem rascunho */ }
-  }, [carregando, tipo, nome, data, horario, pax, donoId, gramas, cortes, outros]);
+  }, [carregando, tipo, nome, data, horario, pax, donoId, gramas, fatores, cortes, outros]);
 
-  const paxNum = Math.max(0, Math.floor(Number(pax) || 0));
+  const digitado = Math.max(0, Math.floor(Number(pax) || 0));
+  // No jantar a pessoa informa o total do dia seguinte; o PAX sai da conta.
+  const fatorDe = (chave: ChaveFator) => {
+    const f = lerFator(fatores[chave] ?? "");
+    return Number.isNaN(f) ? params[chave] : f;
+  };
+  const fatorErrado = (chave: ChaveFator) => !!fatores[chave]?.trim() && Number.isNaN(lerFator(fatores[chave]));
+  const fatoresMudados = FATORES.filter(({ chave }) => fatorDe(chave) !== params[chave]);
+  const paxNum = tipo === "JANTAR" ? paxDoJantar(digitado, fatorDe("jantar_margem"), fatorDe("jantar_fracao")) : digitado;
   /** kg por PAX valendo neste evento: o digitado, ou o padrão. */
   const kgDe = (chave: keyof ParametrosCarne) => {
     const g = gramas[chave];
@@ -187,14 +204,31 @@ export default function NovoEvento() {
     if (!user) return;
     setSalvandoGramas(true);
     try {
-      const novos = { ...params };
-      for (const { chave } of CHAVES_EVENTO) novos[chave] = kgDe(chave);
-      await salvarParametrosCarne(novos, user.id);
-      setParams(novos);
+      const mudancas: Partial<ParametrosCarne> = {};
+      for (const { chave } of gramasMudadas) mudancas[chave] = kgDe(chave);
+      setParams(await salvarParametrosCarne(mudancas, user.id));
       setGramas({});
       toast.success("Gramas salvas: os próximos Eventos começam com elas.");
     } catch (e: any) {
       toast.error(e?.message || "Não foi possível salvar as gramas.");
+    } finally {
+      setSalvandoGramas(false);
+    }
+  };
+
+  /** Os fatores desta ficha viram o padrão dos próximos jantares. */
+  const salvarFatores = async () => {
+    if (!user) return;
+    setSalvandoGramas(true);
+    try {
+      const mudancas: Partial<ParametrosCarne> = {};
+      for (const { chave } of fatoresMudados) mudancas[chave] = fatorDe(chave);
+      setParams(await salvarParametrosCarne(mudancas, user.id));
+      setFatores({});
+      setFatoresAbertos(false);
+      toast.success("Fatores salvos: os próximos jantares começam com eles.");
+    } catch (e: any) {
+      toast.error(e?.message || "Não foi possível salvar os fatores.");
     } finally {
       setSalvandoGramas(false);
     }
@@ -272,14 +306,46 @@ export default function NovoEvento() {
               placeholder="19h" className={`${CAMPO} w-full px-3 text-base sm:text-sm`} />
           </div>
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3">
+        <div className={`grid gap-3 items-end ${tipo === "JANTAR" ? "grid-cols-2" : "grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"}`}>
           <div>
-            <label htmlFor="ev-pax" className={ROTULO}>PAX</label>
+            <label htmlFor="ev-pax" className={ROTULO}>{tipo === "JANTAR" ? "Total dia seguinte" : "PAX"}</label>
             <input id="ev-pax" type="text" inputMode="numeric" value={pax}
               onChange={(e) => setPax(e.target.value.replace(/\D/g, ""))}
               placeholder="0" className={`${CAMPO} w-full px-3 text-base font-black`} />
           </div>
-          <div>
+          {tipo === "JANTAR" && (
+            <button type="button" onClick={() => setFatoresAbertos((a) => !a)} aria-expanded={fatoresAbertos || fatoresMudados.length > 0}
+              className="min-h-11 text-left text-xs leading-tight text-slate-600 tabular-nums">
+              <strong aria-live="polite" className="block text-base font-black leading-tight text-teal-900">{paxNum} PAX</strong>
+              total × {mostrarFator(fatorDe("jantar_margem"))} × {mostrarFator(fatorDe("jantar_fracao"))}{" "}
+              <span className="font-bold text-teal-700">Mudar</span>
+            </button>
+          )}
+          {tipo === "JANTAR" && (fatoresAbertos || fatoresMudados.length > 0 || FATORES.some(({ chave }) => fatorErrado(chave))) && (
+            <div className="col-span-2 space-y-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                Total
+                {FATORES.map(({ chave, rotulo }) => (
+                  <React.Fragment key={chave}>
+                    <span aria-hidden="true">×</span>
+                    <input type="text" inputMode="decimal" autoComplete="off" value={fatores[chave] ?? ""}
+                      onChange={(e) => setFatores((f) => ({ ...f, [chave]: e.target.value.replace(/[^\d.,]/g, "").slice(0, 6) }))}
+                      placeholder={mostrarFator(params[chave])} aria-label={rotulo} aria-invalid={fatorErrado(chave)}
+                      className={`${CAMPO} !h-9 w-16 min-w-0 px-2 text-center text-base font-black placeholder:text-slate-500 tabular-nums ${fatorErrado(chave) ? "!border-red-400" : ""}`} />
+                  </React.Fragment>
+                ))}
+              </div>
+              {FATORES.some(({ chave }) => fatorErrado(chave)) ? (
+                <p className="text-xs font-semibold text-red-600">O fator precisa ser maior que 0 e até 5. Ex.: 0,4</p>
+              ) : fatoresMudados.length > 0 && (
+                <Button variant="outline" onClick={salvarFatores} disabled={salvandoGramas}
+                  className="h-9 px-3 text-xs font-bold text-teal-700 border-teal-200 bg-white hover:bg-teal-50 shadow-none">
+                  {salvandoGramas ? "Salvando..." : "Salvar como padrão"}
+                </Button>
+              )}
+            </div>
+          )}
+          <div className={tipo === "JANTAR" ? "col-span-2" : ""}>
             <label htmlFor="ev-dono" className={ROTULO}>Quem recebe</label>
             <select id="ev-dono" value={donoId} onChange={(e) => setDonoId(e.target.value)} className={`${SELETOR} w-full`}>
               <option value="" disabled>Escolha...</option>
@@ -381,7 +447,7 @@ export default function NovoEvento() {
                             className="block font-bold text-teal-700 hover:underline">usar o sugerido</button>
                         )}
                       </>
-                    ) : c.unidade === "KG" ? "Informe o PAX para calcular" : ""}
+                    ) : c.unidade === "KG" ? (tipo === "JANTAR" ? "Informe o total de pessoas" : "Informe o PAX para calcular") : ""}
                   </p>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <input

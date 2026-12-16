@@ -471,7 +471,11 @@ export const getParametrosCarne = async (): Promise<ParametrosCarne> => {
   return lerParametros(data.valores);
 };
 
-export const salvarParametrosCarne = async (valores: ParametrosCarne, usuarioId: string) => {
+/** Grava só o que mudou por cima do que está no banco e devolve o resultado. */
+export const salvarParametrosCarne = async (mudancas: Partial<ParametrosCarne>, usuarioId: string): Promise<ParametrosCarne> => {
+  const atual = await supabase.from("parametros_carne").select("valores").eq("id", "PADRAO").maybeSingle();
+  if (atual.error && !SEM_TABELA.includes(atual.error.code || "")) throw new Error(atual.error.message);
+  const valores: ParametrosCarne = { ...lerParametros(atual.data?.valores), ...mudancas };
   const { error } = await supabase
     .from("parametros_carne")
     .upsert([{ id: "PADRAO", valores, atualizado_em: new Date().toISOString(), atualizado_por: usuarioId }], { onConflict: "id" });
@@ -479,6 +483,7 @@ export const salvarParametrosCarne = async (valores: ParametrosCarne, usuarioId:
     if (SEM_TABELA.includes(error.code || "")) throw new Error("Falta rodar o AJUSTE_15 no Supabase para salvar as gramas.");
     throw new Error(error.message);
   }
+  return valores;
 };
 
 export const eventoDisponivel = async (): Promise<boolean> => {

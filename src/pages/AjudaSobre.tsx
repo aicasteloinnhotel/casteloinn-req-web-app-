@@ -555,6 +555,11 @@ export default function AjudaSobre() {
                       170 g s/ osso e 220 g c/ osso). Pode digitar outra.
                     </li>
                     <li>
+                      No <strong>Jantar</strong>, informe o total de pessoas do dia seguinte. O PAX sai da conta
+                      total × 1,1 × 0,4 (49 pessoas = 22 PAX), e as carnes seguem esse PAX. Para trocar os fatores, toque em{" "}
+                      <strong>Mudar</strong>; com <strong>Salvar como padrão</strong>, valem nos próximos jantares.
+                    </li>
+                    <li>
                       As gramas podem mudar só neste evento, em <strong>Mudar</strong>, na linha “Por PAX”. Para valer nos
                       próximos, toque em <strong>Salvar como padrão</strong>.
                     </li>

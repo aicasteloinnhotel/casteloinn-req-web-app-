@@ -152,9 +152,7 @@ export default function NovoChurrasco() {
     if (!user || !kgValido(kgDigitado)) return;
     setSalvandoGramas(true);
     try {
-      const novos = { ...params, [chaveTipo]: kgDigitado };
-      await salvarParametrosCarne(novos, user.id);
-      setParams(novos);
+      setParams(await salvarParametrosCarne({ [chaveTipo]: kgDigitado }, user.id));
       setGramas("");
       toast.success(`Padrão do churrasco ${tipo === "GRANDE" ? "grande" : "pequeno"}: ${paraGramas(kgDigitado)} g por PAX.`);
     } catch (e: any) {
